@@ -9,6 +9,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
@@ -205,15 +207,52 @@ public final class HyperUi {
         return row;
     }
 
+    /**
+     * 仿 HyperOS / Miuix 原生胶囊开关：
+     * 清除系统默认 30% alpha trackTint，改用 100% 不透明高饱和蓝底（选中态）+ 中性灰底（未选态）+ 纯白内嵌圆钮。
+     */
     public void styleSwitch(Switch sw) {
         if (Build.VERSION.SDK_INT >= 23) {
-            int[][] states = new int[][]{
-                    new int[]{android.R.attr.state_checked},
-                    new int[]{}
-            };
-            sw.setTrackTintList(new ColorStateList(states, new int[]{accent, dark ? 0xFF3A3A3C : 0xFFD1D1D6}));
-            sw.setThumbTintList(new ColorStateList(states, new int[]{Color.WHITE, Color.WHITE}));
+            sw.setTrackTintList(null);
+            sw.setThumbTintList(null);
         }
+        sw.setShowText(false);
+        sw.setTextOn("");
+        sw.setTextOff("");
+        sw.setSwitchMinWidth(dp(50));
+
+        int trackW = dp(50);
+        int trackH = dp(28);
+        int radius = dp(14);
+        int onColor = dark ? 0xFF0A84FF : 0xFF2563EB;
+        int offColor = dark ? 0xFF3A3A3C : 0xFFD1D1D6;
+
+        GradientDrawable trackOn = new GradientDrawable();
+        trackOn.setShape(GradientDrawable.RECTANGLE);
+        trackOn.setCornerRadius(radius);
+        trackOn.setColor(onColor);
+        trackOn.setSize(trackW, trackH);
+
+        GradientDrawable trackOff = new GradientDrawable();
+        trackOff.setShape(GradientDrawable.RECTANGLE);
+        trackOff.setCornerRadius(radius);
+        trackOff.setColor(offColor);
+        trackOff.setSize(trackW, trackH);
+
+        StateListDrawable track = new StateListDrawable();
+        track.addState(new int[]{android.R.attr.state_checked}, trackOn);
+        track.addState(new int[]{}, trackOff);
+        sw.setTrackDrawable(track);
+
+        int inset = dp(3);
+        int thumbD = dp(22);
+        GradientDrawable thumbCircle = new GradientDrawable();
+        thumbCircle.setShape(GradientDrawable.OVAL);
+        thumbCircle.setColor(Color.WHITE);
+        thumbCircle.setSize(thumbD, thumbD);
+        LayerDrawable thumb = new LayerDrawable(new android.graphics.drawable.Drawable[]{thumbCircle});
+        thumb.setLayerInset(0, inset, inset, inset, inset);
+        sw.setThumbDrawable(thumb);
     }
 
     public TextView primaryButton(String label) {
