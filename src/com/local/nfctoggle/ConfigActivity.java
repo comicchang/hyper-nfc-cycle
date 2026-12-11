@@ -1,0 +1,475 @@
+package com.local.nfctoggle;
+
+import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 门禁多卡循环轮询配置界面（支持 2 张及以上任意数量门禁卡，严格排除非门禁卡）。
+ */
+public class ConfigActivity extends Activity {
+
+    private HyperUi ui;
+    private TextView mConnBadge;
+    private TextView mActiveCardView;
+    private TextView mStatusSubView;
+    private TextView mRingPreview;
+    private Switch mEnableSwitch;
+    private Switch mVibrateSwitch;
+    private LinearLayout mCardListBox;
+    private EditText mSettleInput;
+    private EditText mCooldownInput;
+    private TextView mLogView;
+
+    private final Map<String, String> mAllDoorCards = new LinkedHashMap<>();
+    private final List<String> mSelectedRing = new ArrayList<>();
+    private boolean mReceiverRegistered = false;
+
+    private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null || intent.getAction() == null) return;
+            String action = intent.getAction();
+            if (MainHook.ACTION_CARDS_RESULT.equals(action)) {
+                updateFromResult(intent);
+            } else if (MainHook.ACTION_TOGGLE_RESULT.equals(action)) {
+                String msg = intent.getStringExtra("message");
+                Toast.makeText(ConfigActivity.this, msg != null ? msg : "切换完成", Toast.LENGTH_SHORT).show();
+            }
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        ui = HyperUi.of(this);
+        ui.applyWindow(this);
+        buildUi();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!mReceiverRegistered) {
+            IntentFilter f = new IntentFilter();
+            f.addAction(MainHook.ACTION_CARDS_RESULT);
+            f.addAction(MainHook.ACTION_TOGGLE_RESULT);
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(mReceiver, f, Context.RECEIVER_EXPORTED);
+            } else {
+                registerReceiver(mReceiver, f);
+            }
+            mReceiverRegistered = true;
+        }
+        queryCards();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (mReceiverRegistered) {
+            unregisterReceiver(mReceiver);
+            mReceiverRegistered = false;
+        }
+    }
+
+    private void buildUi() {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(ui.bg);
+        page.setPadding(dp(16), dp(20), dp(16), dp(28));
+
+        // HyperOS 大标题 + 主题切换 + 状态胶囊
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout titleBox = new LinearLayout(this);
+        titleBox.setOrientation(LinearLayout.VERTICAL);
+        titleBox.addView(makeText("NFC 门禁轮询", 26, ui.text, true));
+        TextView sub = makeText("仅限门禁卡 · 支持 2 张及以上按序自动循环", 12, ui.muted, false);
+        sub.setPadding(0, dp(3), 0, 0);
+        titleBox.addView(sub);
+        header.addView(titleBox, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView themeBtn = ui.pill("主题：" + HyperUi.themeModeLabel(this), ui.surface, ui.text);
+        themeBtn.setOnClickListener(v -> {
+            HyperUi.cycleThemeMode(this);
+            recreate();
+        });
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.rightMargin = dp(6);
+        header.addView(themeBtn, tlp);
+
+        mConnBadge = ui.pill("连接中", ui.surface, ui.muted);
+        header.addView(mConnBadge);
+        page.addView(header, lpMatchWrap(0, dp(12)));
+
+        // 当前状态 + 3 步引导
+        LinearLayout statusCard = makeCard();
+        mActiveCardView = makeText("正在读取小米智能卡门禁列表…", 17, ui.text, true);
+        statusCard.addView(mActiveCardView, lpMatchWrap(0, dp(4)));
+        mStatusSubView = makeText("请确认已在 Vector 勾选「NFC 服务」和「小米智能卡」作用域", 12, ui.muted, false);
+        statusCard.addView(mStatusSubView, lpMatchWrap(0, dp(8)));
+        TextView guide = makeText(
+                "3 步上手：1. Vector 勾选 NFC 服务 + 小米智能卡并重启  2. 点选 2 张以上门禁卡并用 ↑/↓ 排顺序  3. 保存后刷卡离场自动切下一张。",
+                11, ui.muted, false);
+        guide.setPadding(dp(10), dp(8), dp(10), dp(8));
+        guide.setBackground(rounded(ui.surface, 0, 10));
+        statusCard.addView(guide);
+        page.addView(statusCard, lpMatchWrap(0, dp(4)));
+
+        // 分组：轮询开关
+        page.addView(ui.sectionHeader("基础开关"));
+        LinearLayout swCard = ui.card();
+        mEnableSwitch = new Switch(this);
+        mEnableSwitch.setChecked(true);
+        swCard.addView(ui.switchRow("⟳", ui.accent,
+                "启用刷卡后自动轮询",
+                "仅当当前激活卡在下方门禁队列中时才切向下一张", mEnableSwitch));
+        swCard.addView(ui.divider());
+
+        mVibrateSwitch = new Switch(this);
+        mVibrateSwitch.setChecked(true);
+        swCard.addView(ui.switchRow("📳", ui.green,
+                "切换完成轻震提示",
+                "息屏刷完也能靠手感确认已经切好", mVibrateSwitch));
+        page.addView(swCard, lpMatchWrap(0, dp(4)));
+
+        // 分组：门禁轮询队列
+        page.addView(ui.sectionHeader("门禁轮询队列（仅门禁卡）"));
+        LinearLayout cfgCard = makeCard();
+        mRingPreview = makeText("当前轮询顺序：请至少点选 2 张门禁卡", 12, ui.accent, true);
+        mRingPreview.setPadding(dp(12), dp(9), dp(12), dp(9));
+        mRingPreview.setBackground(rounded(ui.accentSoft, 0, 12));
+        cfgCard.addView(mRingPreview, lpMatchWrap(0, dp(10)));
+
+        mCardListBox = new LinearLayout(this);
+        mCardListBox.setOrientation(LinearLayout.VERTICAL);
+        cfgCard.addView(mCardListBox, lpMatchWrap(0, dp(12)));
+
+        LinearLayout timeRow = new LinearLayout(this);
+        timeRow.setOrientation(LinearLayout.HORIZONTAL);
+        mSettleInput = addNumField(timeRow, "离场延迟 (ms，默认 80)", String.valueOf(MainHook.DEFAULT_SETTLE_MS), true);
+        mCooldownInput = addNumField(timeRow, "防抖冷却 (ms，默认 900)", String.valueOf(MainHook.DEFAULT_COOLDOWN_MS), false);
+        cfgCard.addView(timeRow, lpMatchWrap(0, dp(14)));
+
+        TextView saveBtn = ui.primaryButton("保存并立即生效");
+        saveBtn.setOnClickListener(v -> saveConfig());
+        cfgCard.addView(saveBtn, lpMatchWrap(0, dp(8)));
+
+        LinearLayout opRow = new LinearLayout(this);
+        opRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView testBtn = ui.secondaryButton("手动切下一张测试");
+        testBtn.setOnClickListener(v -> {
+            Intent i = new Intent(MainHook.ACTION_MANUAL_TOGGLE);
+            i.setPackage(MainHook.PKG_TSM);
+            sendBroadcast(i);
+        });
+        LinearLayout.LayoutParams op1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        op1.rightMargin = dp(8);
+        opRow.addView(testBtn, op1);
+
+        TextView refreshBtn = ui.secondaryButton("刷新门禁卡与日志");
+        refreshBtn.setOnClickListener(v -> queryCards());
+        LinearLayout.LayoutParams op2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        op2.leftMargin = dp(8);
+        opRow.addView(refreshBtn, op2);
+        cfgCard.addView(opRow);
+        page.addView(cfgCard, lpMatchWrap(0, dp(4)));
+
+        // 分组：事件日志
+        LinearLayout logSecRow = new LinearLayout(this);
+        logSecRow.setOrientation(LinearLayout.HORIZONTAL);
+        logSecRow.setGravity(Gravity.CENTER_VERTICAL);
+        logSecRow.addView(ui.sectionHeader("最近刷卡与轮询日志"),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView clearBtn = makeText("清空", 12, ui.accent, true);
+        clearBtn.setPadding(dp(12), dp(10), dp(12), dp(4));
+        clearBtn.setOnClickListener(v -> {
+            Intent i = new Intent(MainHook.ACTION_CLEAR_LOGS);
+            i.setPackage(MainHook.PKG_TSM);
+            sendBroadcast(i);
+        });
+        logSecRow.addView(clearBtn);
+        page.addView(logSecRow);
+
+        LinearLayout logCard = makeCard();
+        mLogView = makeText("(等待读取…)", 11, ui.text, false);
+        mLogView.setTypeface(Typeface.MONOSPACE);
+        mLogView.setPadding(dp(12), dp(10), dp(12), dp(10));
+        mLogView.setBackground(rounded(ui.surface, 0, 12));
+        logCard.addView(mLogView);
+        page.addView(logCard);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(ui.bg);
+        scroll.addView(page);
+        setContentView(scroll);
+    }
+
+    private void queryCards() {
+        Intent i = new Intent(MainHook.ACTION_QUERY_CARDS);
+        i.setPackage(MainHook.PKG_TSM);
+        sendBroadcast(i);
+    }
+
+    private void updateFromResult(Intent intent) {
+        ArrayList<String> aids = intent.getStringArrayListExtra("aids");
+        ArrayList<String> names = intent.getStringArrayListExtra("names");
+        ArrayList<String> savedRing = intent.getStringArrayListExtra(MainHook.KEY_RING_AIDS);
+        String activeAid = intent.getStringExtra("active_aid");
+        String defaultAid = intent.getStringExtra("default_aid");
+        boolean enabled = intent.getBooleanExtra(MainHook.KEY_ENABLED, true);
+        int settleMs = intent.getIntExtra(MainHook.KEY_SETTLE_MS, MainHook.DEFAULT_SETTLE_MS);
+        int cooldownMs = intent.getIntExtra(MainHook.KEY_COOLDOWN_MS, MainHook.DEFAULT_COOLDOWN_MS);
+        boolean vibrate = intent.getBooleanExtra(MainHook.KEY_VIBRATE, true);
+        String recentLogs = intent.getStringExtra("recent_logs");
+
+        mAllDoorCards.clear();
+        if (aids != null && names != null) {
+            for (int i = 0; i < aids.size() && i < names.size(); i++) {
+                mAllDoorCards.put(aids.get(i), names.get(i));
+            }
+        }
+
+        mSelectedRing.clear();
+        if (savedRing != null) {
+            for (String aid : savedRing) {
+                if (mAllDoorCards.containsKey(aid) && !mSelectedRing.contains(aid)) {
+                    mSelectedRing.add(aid);
+                }
+            }
+        }
+        if (mSelectedRing.isEmpty() && mAllDoorCards.size() >= 2) {
+            int added = 0;
+            for (String aid : mAllDoorCards.keySet()) {
+                mSelectedRing.add(aid);
+                if (++added >= 2) break;
+            }
+        }
+
+        mEnableSwitch.setChecked(enabled);
+        mVibrateSwitch.setChecked(vibrate);
+        mSettleInput.setText(String.valueOf(settleMs));
+        mCooldownInput.setText(String.valueOf(cooldownMs));
+        if (recentLogs != null) {
+            mLogView.setText(recentLogs);
+        }
+
+        renderDoorCardList();
+
+        String curAid = !TextUtils.isEmpty(activeAid) ? activeAid : defaultAid;
+        String curName = formatCardTitle(curAid);
+        mConnBadge.setText(enabled ? "已开启" : "已暂停");
+        mConnBadge.setTextColor(Color.WHITE);
+        mConnBadge.setBackground(rounded(enabled ? ui.green : ui.muted, 0, 999));
+        mActiveCardView.setText(TextUtils.isEmpty(curName) ? "当前非门禁卡（不触发轮询）" : curName);
+        mStatusSubView.setText("已读取 " + mAllDoorCards.size() + " 张门禁卡 · 已加入轮询 "
+                + mSelectedRing.size() + " 张 · " + (enabled ? "刷卡离场后按序循环" : "自动轮询已暂停"));
+    }
+
+    private void renderDoorCardList() {
+        mCardListBox.removeAllViews();
+        if (mSelectedRing.size() >= 2) {
+            StringBuilder sb = new StringBuilder("循环顺序：");
+            for (int i = 0; i < mSelectedRing.size(); i++) {
+                if (i > 0) sb.append(" → ");
+                sb.append("#").append(i + 1).append(" ").append(mAllDoorCards.get(mSelectedRing.get(i)));
+            }
+            sb.append(" → #1");
+            mRingPreview.setText(sb.toString());
+            mRingPreview.setTextColor(ui.accent);
+        } else {
+            mRingPreview.setText("轮询队列至少需要 2 张门禁卡（当前已选 " + mSelectedRing.size() + " 张）");
+            mRingPreview.setTextColor(ui.amber);
+        }
+
+        if (mAllDoorCards.isEmpty()) {
+            mCardListBox.addView(makeText("暂未读取到门禁卡，请先打开一次小米钱包或点下方刷新", 12, ui.muted, false));
+            return;
+        }
+
+        // 先显示已加入轮询的卡片（按顺序），再显示未加入的门禁卡
+        List<String> displayOrder = new ArrayList<>(mSelectedRing);
+        for (String aid : mAllDoorCards.keySet()) {
+            if (!displayOrder.contains(aid)) displayOrder.add(aid);
+        }
+
+        for (final String aid : displayOrder) {
+            final int selIdx = mSelectedRing.indexOf(aid);
+            final boolean selected = selIdx >= 0;
+            String name = mAllDoorCards.get(aid);
+            String tail = aid.length() > 8 ? aid.substring(aid.length() - 8) : aid;
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(10), dp(10), dp(10));
+            row.setBackground(rounded(selected ? ui.accentSoft : ui.surface, selected ? ui.accent : 0, 12));
+
+            TextView badge = makeText(selected ? ("#" + (selIdx + 1)) : "+", 12,
+                    selected ? Color.WHITE : ui.muted, true);
+            badge.setGravity(Gravity.CENTER);
+            badge.setMinWidth(dp(30));
+            badge.setPadding(dp(6), dp(4), dp(6), dp(4));
+            badge.setBackground(rounded(selected ? ui.accent : ui.card, 0, 8));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            blp.rightMargin = dp(10);
+            row.addView(badge, blp);
+
+            LinearLayout info = new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.addView(makeText(name, 14, ui.text, true));
+            info.addView(makeText("门禁卡 · .." + tail + (selected ? " · 已加入轮询" : " · 点击加入轮询"),
+                    11, ui.muted, false));
+            row.addView(info, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            row.setOnClickListener(v -> {
+                if (mSelectedRing.contains(aid)) {
+                    mSelectedRing.remove(aid);
+                } else {
+                    mSelectedRing.add(aid);
+                }
+                renderDoorCardList();
+            });
+
+            if (selected) {
+                if (selIdx > 0) {
+                    row.addView(makeOrderBtn("↑", v -> {
+                        mSelectedRing.remove(selIdx);
+                        mSelectedRing.add(selIdx - 1, aid);
+                        renderDoorCardList();
+                    }));
+                }
+                if (selIdx < mSelectedRing.size() - 1) {
+                    row.addView(makeOrderBtn("↓", v -> {
+                        mSelectedRing.remove(selIdx);
+                        mSelectedRing.add(selIdx + 1, aid);
+                        renderDoorCardList();
+                    }));
+                }
+            }
+            mCardListBox.addView(row, lpMatchWrap(0, dp(8)));
+        }
+    }
+
+    private TextView makeOrderBtn(String label, View.OnClickListener l) {
+        TextView btn = makeText(label, 13, ui.text, true);
+        btn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        btn.setBackground(rounded(ui.card, 0, 8));
+        btn.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(6);
+        btn.setLayoutParams(lp);
+        return btn;
+    }
+
+    private String formatCardTitle(String aid) {
+        if (TextUtils.isEmpty(aid)) return "";
+        String name = mAllDoorCards.get(aid);
+        if (name == null) return "";
+        String tail = aid.length() > 8 ? aid.substring(aid.length() - 8) : aid;
+        return name + " (.." + tail + ")";
+    }
+
+    private void saveConfig() {
+        if (mSelectedRing.size() < 2) {
+            Toast.makeText(this, "请至少选择 2 张门禁卡加入轮询队列", Toast.LENGTH_LONG).show();
+            return;
+        }
+        int settleMs = parseInt(mSettleInput.getText().toString(), MainHook.DEFAULT_SETTLE_MS);
+        int cooldownMs = parseInt(mCooldownInput.getText().toString(), MainHook.DEFAULT_COOLDOWN_MS);
+
+        Intent i = new Intent(MainHook.ACTION_UPDATE_CONFIG);
+        i.setPackage(MainHook.PKG_TSM);
+        i.putExtra(MainHook.KEY_ENABLED, mEnableSwitch.isChecked());
+        i.putStringArrayListExtra(MainHook.KEY_RING_AIDS, new ArrayList<>(mSelectedRing));
+        i.putExtra(MainHook.KEY_SETTLE_MS, settleMs);
+        i.putExtra(MainHook.KEY_COOLDOWN_MS, cooldownMs);
+        i.putExtra(MainHook.KEY_VIBRATE, mVibrateSwitch.isChecked());
+        sendBroadcast(i);
+        Toast.makeText(this, "已保存 " + mSelectedRing.size() + " 张门禁卡轮询顺序并生效", Toast.LENGTH_SHORT).show();
+    }
+
+    private EditText addNumField(LinearLayout parent, String label, String def, boolean rightGap) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(makeText(label, 11, ui.muted, false), lpMatchWrap(0, dp(4)));
+        EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER);
+        et.setText(def);
+        et.setTextColor(ui.text);
+        et.setTextSize(14);
+        et.setSingleLine(true);
+        et.setPadding(dp(10), dp(8), dp(10), dp(8));
+        et.setBackground(rounded(ui.surface, 0, 10));
+        col.addView(et);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        if (rightGap) lp.rightMargin = dp(8);
+        parent.addView(col, lp);
+        return et;
+    }
+
+    private LinearLayout makeCard() {
+        LinearLayout card = ui.card();
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        return card;
+    }
+
+    private TextView makeText(String text, float sp, int color, boolean bold) {
+        return ui.text(text, sp, color, bold);
+    }
+
+    private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
+        return ui.rounded(fill, stroke, radiusDp);
+    }
+
+    private static int parseInt(String s, int def) {
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    private LinearLayout.LayoutParams lpMatchWrap(int top, int bottom) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = top;
+        lp.bottomMargin = bottom;
+        return lp;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+}

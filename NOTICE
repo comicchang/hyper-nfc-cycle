@@ -1,0 +1,11 @@
+NfcCardToggle (com.local.nfctoggle)
+Copyright 2026 NfcCardToggle Contributors
+
+This product is licensed under the Apache License, Version 2.0.
+
+Third-Party & Boundary Notice:
+- Compile-time Xposed API stubs in `stubs/` are minimal clean-room interface
+  declarations for compilation only and are excluded from `classes.dex`.
+- This repository distributes no proprietary OEM APKs, card AIDs/keys, private
+  signing keys, or user data. Intended solely for personal device customization
+  and authorized interoperability research.

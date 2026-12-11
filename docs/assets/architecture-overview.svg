@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360" role="img" aria-label="hyper-nfc-cycle Architecture Overview">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="100%" stop-color="#161b22"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#58a6ff"/>
+    </marker>
+  </defs>
+  <rect width="960" height="360" rx="14" fill="url(#bg)"/>
+  <text x="36" y="42" fill="#f0f6fc" font-family="system-ui, -apple-system, sans-serif" font-size="20" font-weight="700">hyper-nfc-cycle — Door-Access-Only Multi-Card Cyclic Rotation</text>
+  <text x="36" y="64" fill="#8b949e" font-family="system-ui, -apple-system, sans-serif" font-size="12">Ordered ring: Door 1 → Door 2 → ... → Door N → Door 1 · Transit, bank &amp; unselected cards untouched</text>
+
+  <rect x="36" y="96" width="250" height="190" rx="10" fill="#161b22" stroke="#388bfd" stroke-width="1.5"/>
+  <text x="54" y="124" fill="#58a6ff" font-family="system-ui, sans-serif" font-size="14" font-weight="700">1. com.android.nfc</text>
+  <text x="54" y="150" fill="#c9d1d9" font-family="monospace" font-size="11">onRemoteFieldDeactivated()</text>
+  <text x="54" y="168" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• Acquire 2.5s PARTIAL_WAKE_LOCK</text>
+  <text x="54" y="186" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• Survive 150ms native RF debounce</text>
+  <text x="54" y="214" fill="#c9d1d9" font-family="monospace" font-size="11">onFieldChangeDetected(false)</text>
+  <text x="54" y="232" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• startService(WAKE_UP_DAEMON)</text>
+  <text x="54" y="250" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• FG Broadcast: ACTION_RF_OFF</text>
+  <text x="54" y="268" fill="#3fb950" font-family="system-ui, sans-serif" font-size="11">✓ Unfreezes TSM even screen-off</text>
+
+  <line x1="286" y1="190" x2="344" y2="190" stroke="#58a6ff" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="292" y="178" fill="#8b949e" font-family="monospace" font-size="10">FG IPC</text>
+
+  <rect x="352" y="96" width="270" height="190" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="1.5"/>
+  <text x="370" y="124" fill="#3fb950" font-family="system-ui, sans-serif" font-size="14" font-weight="700">2. com.miui.tsmclient (v4)</text>
+  <text x="370" y="150" fill="#c9d1d9" font-family="monospace" font-size="11">CardRingRouter (Door-Only)</text>
+  <text x="370" y="168" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• Strictly MIFARE door cards only</text>
+  <text x="370" y="186" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• Guard: active ∈ {C1..Cn} (n ≥ 2)</text>
+  <text x="370" y="204" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• Next = ring[(idx + 1) % n]</text>
+  <text x="370" y="226" fill="#c9d1d9" font-family="monospace" font-size="11">DaemonService.d(ctx, nextCard)</text>
+  <text x="370" y="244" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• eSE deactivate old + activate new</text>
+  <text x="370" y="264" fill="#d29922" font-family="system-ui, sans-serif" font-size="11">• Rolling log + optional 40ms tick</text>
+
+  <line x1="622" y1="190" x2="680" y2="190" stroke="#58a6ff" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="628" y="178" fill="#8b949e" font-family="monospace" font-size="10">Config</text>
+
+  <rect x="688" y="96" width="236" height="190" rx="10" fill="#161b22" stroke="#d29922" stroke-width="1.5"/>
+  <text x="706" y="124" fill="#d29922" font-family="system-ui, sans-serif" font-size="14" font-weight="700">3. ConfigActivity UI</text>
+  <text x="706" y="150" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• Lists door/access cards only</text>
+  <text x="706" y="170" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• Pick 2..N cards + ↑/↓ reorder</text>
+  <text x="706" y="190" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• Live cycle order preview bar</text>
+  <text x="706" y="210" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• One-tap manual next-card test</text>
+  <text x="706" y="230" fill="#8b949e" font-family="system-ui, sans-serif" font-size="11">• Live 18-line tap event viewer</text>
+  <text x="706" y="264" fill="#58a6ff" font-family="monospace" font-size="10">JVM tested (5 assertions)</text>
+
+  <text x="36" y="330" fill="#6e7681" font-family="system-ui, sans-serif" font-size="11">All diagrams use synthetic labels; no real card AIDs, device serials, or user identifiers included.</text>
+</svg>

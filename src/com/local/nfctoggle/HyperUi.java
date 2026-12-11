@@ -1,0 +1,249 @@
+package com.local.nfctoggle;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.Switch;
+import android.widget.TextView;
+
+/**
+ * 仿 HyperOS / Miuix（参考 Leekin2/XApps）原生设置风格轻量 UI 套件：
+ * - 支持「跟随系统 / 浅色 / 深色」三态主题即时切换；
+ * - 大标题页眉 + 分组小标题 + 18dp 圆角聚合卡片 + 细分割线设置行；
+ * - 零第三方依赖，纯 Android SDK 实现。
+ */
+public final class HyperUi {
+
+    public static final int THEME_SYSTEM = 0;
+    public static final int THEME_LIGHT = 1;
+    public static final int THEME_DARK = 2;
+
+    private static final String PREF_UI = "hyper_ui_theme";
+    private static final String KEY_THEME = "theme_mode";
+
+    public final boolean dark;
+    public final int bg;
+    public final int card;
+    public final int surface;
+    public final int divider;
+    public final int text;
+    public final int muted;
+    public final int accent;
+    public final int accentSoft;
+    public final int green;
+    public final int amber;
+    public final int red;
+    private final Context ctx;
+
+    private HyperUi(Context ctx, boolean dark) {
+        this.ctx = ctx;
+        this.dark = dark;
+        if (dark) {
+            this.bg = 0xFF000000;
+            this.card = 0xFF1C1C1E;
+            this.surface = 0xFF2C2C2E;
+            this.divider = 0xFF2C2C2E;
+            this.text = 0xFFF2F2F7;
+            this.muted = 0xFF8E8E93;
+            this.accent = 0xFF409CFF;
+            this.accentSoft = 0xFF142942;
+            this.green = 0xFF30D158;
+            this.amber = 0xFFFF9F0A;
+            this.red = 0xFFFF453A;
+        } else {
+            this.bg = 0xFFF7F7F7;
+            this.card = 0xFFFFFFFF;
+            this.surface = 0xFFF2F3F5;
+            this.divider = 0xFFEFEFEF;
+            this.text = 0xFF1A1A1A;
+            this.muted = 0xFF757575;
+            this.accent = 0xFF3482FF;
+            this.accentSoft = 0xFFEBF3FF;
+            this.green = 0xFF1DB954;
+            this.amber = 0xFFE68A00;
+            this.red = 0xFFE53935;
+        }
+    }
+
+    public static int getThemeMode(Context ctx) {
+        SharedPreferences p = ctx.getSharedPreferences(PREF_UI, Context.MODE_PRIVATE);
+        return p.getInt(KEY_THEME, THEME_SYSTEM);
+    }
+
+    public static int cycleThemeMode(Context ctx) {
+        int next = (getThemeMode(ctx) + 1) % 3;
+        ctx.getSharedPreferences(PREF_UI, Context.MODE_PRIVATE).edit().putInt(KEY_THEME, next).apply();
+        return next;
+    }
+
+    public static String themeModeLabel(Context ctx) {
+        int m = getThemeMode(ctx);
+        if (m == THEME_LIGHT) return "浅色";
+        if (m == THEME_DARK) return "深色";
+        return "跟随系统";
+    }
+
+    public static HyperUi of(Context ctx) {
+        int mode = getThemeMode(ctx);
+        boolean isDark;
+        if (mode == THEME_LIGHT) {
+            isDark = false;
+        } else if (mode == THEME_DARK) {
+            isDark = true;
+        } else {
+            int night = ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            isDark = (night == Configuration.UI_MODE_NIGHT_YES);
+        }
+        return new HyperUi(ctx, isDark);
+    }
+
+    public void applyWindow(Activity act) {
+        act.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        Window w = act.getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(bg));
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.setStatusBarColor(bg);
+        w.setNavigationBarColor(bg);
+        View decor = w.getDecorView();
+        int flags = decor.getSystemUiVisibility();
+        if (dark) {
+            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        } else {
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        }
+        decor.setSystemUiVisibility(flags);
+    }
+
+    public int dp(int v) {
+        return Math.round(v * ctx.getResources().getDisplayMetrics().density);
+    }
+
+    public GradientDrawable rounded(int fill, int stroke, int radiusDp) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setColor(fill);
+        gd.setCornerRadius(dp(radiusDp));
+        if (stroke != 0) gd.setStroke(dp(1), stroke);
+        return gd;
+    }
+
+    public TextView text(String s, float sp, int color, boolean bold) {
+        TextView tv = new TextView(ctx);
+        tv.setText(s);
+        tv.setTextSize(sp);
+        tv.setTextColor(color);
+        if (bold) tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        return tv;
+    }
+
+    /** HyperOS 分组标题（贴在聚合圆角卡片上方）。 */
+    public TextView sectionHeader(String title) {
+        TextView tv = text(title, 12, muted, true);
+        tv.setPadding(dp(12), dp(14), dp(12), dp(6));
+        return tv;
+    }
+
+    /** HyperOS 18dp 大圆角聚合卡片。 */
+    public LinearLayout card() {
+        LinearLayout c = new LinearLayout(ctx);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(16), dp(6), dp(16), dp(6));
+        c.setBackground(rounded(card, dark ? 0xFF262629 : 0xFFEAECEF, 18));
+        return c;
+    }
+
+    /** 卡片内细分割线。 */
+    public View divider() {
+        View v = new View(ctx);
+        v.setBackgroundColor(divider);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2));
+        lp.leftMargin = dp(40);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    /** 带彩色图标胶囊 + 标题 + 副标题 + Switch 的 HyperOS 设置行。 */
+    public LinearLayout switchRow(String badgeText, int badgeColor, String title, String subtitle, Switch sw) {
+        styleSwitch(sw);
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(12), 0, dp(12));
+
+        TextView icon = text(badgeText, 12, Color.WHITE, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(rounded(badgeColor, 0, 9));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(28), dp(28));
+        ilp.rightMargin = dp(12);
+        row.addView(icon, ilp);
+
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(text(title, 15, text, true));
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView sub = text(subtitle, 12, muted, false);
+            sub.setPadding(0, dp(2), 0, 0);
+            col.addView(sub);
+        }
+        row.addView(col, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(sw);
+        row.setOnClickListener(v -> sw.toggle());
+        return row;
+    }
+
+    public void styleSwitch(Switch sw) {
+        if (Build.VERSION.SDK_INT >= 23) {
+            int[][] states = new int[][]{
+                    new int[]{android.R.attr.state_checked},
+                    new int[]{}
+            };
+            sw.setTrackTintList(new ColorStateList(states, new int[]{accent, dark ? 0xFF3A3A3C : 0xFFD1D1D6}));
+            sw.setThumbTintList(new ColorStateList(states, new int[]{Color.WHITE, Color.WHITE}));
+        }
+    }
+
+    public TextView primaryButton(String label) {
+        TextView tv = text(label, 15, Color.WHITE, true);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(dp(14), dp(13), dp(14), dp(13));
+        tv.setBackground(rounded(accent, 0, 14));
+        return tv;
+    }
+
+    public TextView secondaryButton(String label) {
+        TextView tv = text(label, 14, text, true);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(dp(12), dp(11), dp(12), dp(11));
+        tv.setBackground(rounded(surface, 0, 14));
+        return tv;
+    }
+
+    public TextView pill(String label, int bgColor, int fgColor) {
+        TextView tv = text(label, 11, fgColor, true);
+        tv.setPadding(dp(10), dp(5), dp(10), dp(5));
+        tv.setBackground(rounded(bgColor, 0, 999));
+        return tv;
+    }
+
+    public LinearLayout.LayoutParams lpMatchWrap(int topDp, int bottomDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(topDp);
+        lp.bottomMargin = dp(bottomDp);
+        return lp;
+    }
+}

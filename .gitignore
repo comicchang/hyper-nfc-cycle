@@ -1,0 +1,55 @@
+# 1. Local Secrets, Env, Configs, State & Runtime Locks
+/.envs/
+.env
+.env.local
+.env.*.local
+*.jks
+*.keystore
+*.pid
+*.token
+
+# 2. Language Virtualenv, Bytecode & Test/Lint Caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 3. Native / Platform Build Outputs
+out/
+build/
+dist/
+*.apk
+*.idsig
+*.jar
+*.class
+*.dex
+
+# 4. Large Binaries, Corpora & Datasets
+*.tar.gz
+*.zip
+*.bin
+
+# 5. Narrow Runtime Logs & Private Snapshots
+/local/
+
+# 6. Temp Files, Backups, OS & Editor Junk
+*.tmp
+*.bak
+*.orig
+*.swp
+*~
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 7. Local Agent & Tooling Overlays
+/.drafts/
+.agents/
+.claude/
+.codex/
+.dotai/
+.omp/
+.serena/

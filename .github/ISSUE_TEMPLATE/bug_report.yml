@@ -1,0 +1,25 @@
+name: Bug Report
+description: Report a hook failure or QSB compatibility regression
+labels: ["bug"]
+body:
+  - type: input
+    id: qsb_version
+    attributes:
+      label: QSB / HyperOS Version
+      placeholder: "e.g. HyperOS 4 / QSB 13.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized Logcat (`adb logcat -s SearchGoogle:V`)
+      description: Strip any personal identifiers before pasting.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy Check
+      options:
+        - label: I removed all personal paths, keys, and search queries.
+          required: true
