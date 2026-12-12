@@ -19,6 +19,14 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 仿 HyperOS / Miuix（参考 Leekin2/XApps）原生设置风格轻量 UI 套件：
@@ -284,5 +292,149 @@ public final class HyperUi {
         lp.topMargin = dp(topDp);
         lp.bottomMargin = dp(bottomDp);
         return lp;
+    }
+
+    /**
+     * 读取本模块 AndroidManifest 指向的 xposedscope 作用域包名列表。
+     */
+    public static String[] getScopedPackages(Context ctx) {
+        if (ctx == null) return new String[0];
+        try {
+            int resId = ctx.getResources().getIdentifier("xposedscope", "array", ctx.getPackageName());
+            if (resId == 0) return new String[0];
+            String[] arr = ctx.getResources().getStringArray(resId);
+            return (arr != null) ? arr : new String[0];
+        } catch (Throwable ignored) {
+            return new String[0];
+        }
+    }
+
+    /**
+     * 通过 Root（su）强制重启本模块作用域内的全部目标应用（安全跳过系统进程 android），
+     * 让需要冷启生效的配置无需重启整机即可立即生效。
+     */
+    public static void restartScopedApps(
+            final Activity act,
+            final TextView triggerBtn,
+            final Runnable beforeRestart,
+            final Runnable afterSuccess) {
+        if (act == null || act.isFinishing()) return;
+        final String[] rawPkgs = getScopedPackages(act);
+        final List<String> targets = new ArrayList<>();
+        final List<String> skipped = new ArrayList<>();
+        for (String pkg : rawPkgs) {
+            if (pkg == null) continue;
+            String p = pkg.trim();
+            if (p.isEmpty()) continue;
+            if ("android".equals(p) || "system".equals(p)) {
+                skipped.add(p);
+                continue;
+            }
+            if (p.matches("^[a-zA-Z0-9._]+$")) {
+                targets.add(p);
+            }
+        }
+        if (targets.isEmpty()) {
+            String msg = skipped.isEmpty()
+                    ? "未在 xposedscope 中找到可重启的目标应用"
+                    : "作用域仅包含系统进程（" + String.join(", ", skipped) + "），需重启设备生效";
+            Toast.makeText(act, msg, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (beforeRestart != null) {
+            try {
+                beforeRestart.run();
+            } catch (Throwable ignored) {
+            }
+        }
+
+        final CharSequence origText = (triggerBtn != null) ? triggerBtn.getText() : null;
+        if (triggerBtn != null) {
+            triggerBtn.setEnabled(false);
+            triggerBtn.setAlpha(0.6f);
+            triggerBtn.setText("重启中…");
+        }
+
+        new Thread(() -> {
+            if (beforeRestart != null) {
+                try {
+                    Thread.sleep(150L);
+                } catch (InterruptedException ignored) {
+                }
+            }
+            StringBuilder cmd = new StringBuilder();
+            for (int i = 0; i < targets.size(); i++) {
+                String p = targets.get(i);
+                if (i > 0) cmd.append("; ");
+                cmd.append("am force-stop ").append(p);
+                if ("com.android.nfc".equals(p)) {
+                    cmd.append("; P=$(pidof ").append(p).append("); [ -n \"$P\" ] && kill -9 $P; true");
+                }
+            }
+
+            boolean ok = false;
+            String detail = "";
+            try {
+                Process proc = new ProcessBuilder("su", "-c", cmd.toString())
+                        .redirectErrorStream(true)
+                        .start();
+                StringBuilder out = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(
+                        new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        if (out.length() > 0) out.append('\n');
+                        out.append(line);
+                    }
+                }
+                boolean finished = proc.waitFor(10, TimeUnit.SECONDS);
+                if (!finished) {
+                    proc.destroyForcibly();
+                    detail = "执行超时";
+                } else {
+                    int code = proc.exitValue();
+                    ok = (code == 0);
+                    detail = out.toString().trim();
+                    if (!ok && detail.isEmpty()) {
+                        detail = "exit=" + code;
+                    }
+                }
+            } catch (Throwable t) {
+                detail = (t.getMessage() != null && !t.getMessage().isEmpty())
+                        ? t.getMessage()
+                        : t.getClass().getSimpleName();
+            }
+
+            final boolean success = ok;
+            final String errDetail = detail;
+            act.runOnUiThread(() -> {
+                if (triggerBtn != null) {
+                    triggerBtn.setEnabled(true);
+                    triggerBtn.setAlpha(1.0f);
+                    if (origText != null) triggerBtn.setText(origText);
+                }
+                if (act.isFinishing()) return;
+                if (success) {
+                    StringBuilder sb = new StringBuilder("已重启作用域应用：");
+                    for (int i = 0; i < targets.size(); i++) {
+                        if (i > 0) sb.append("、");
+                        sb.append(targets.get(i));
+                    }
+                    if (!skipped.isEmpty()) {
+                        sb.append("（已跳过系统进程 ").append(String.join(",", skipped)).append("）");
+                    }
+                    Toast.makeText(act, sb.toString(), Toast.LENGTH_SHORT).show();
+                    if (afterSuccess != null) {
+                        afterSuccess.run();
+                    }
+                } else {
+                    Toast.makeText(
+                            act,
+                            "重启失败（请确认已授予 Root 权限）：" + errDetail,
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "ScopeRestarter").start();
     }
 }

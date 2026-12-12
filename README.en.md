@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/icon.svg" width="84" height="84" alt="HyperNfcCycle Icon" />
+
 # hyper-nfc-cycle
 
 **Door-access-only multi-card cyclic NFC rotation for Xiaomi HyperOS — tap through 2, 3, or N ordered access cards automatically, even with the screen off.**

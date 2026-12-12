@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="256" height="256" role="img" aria-label="HyperNfcCycle App Icon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#064E3B" />
+      <stop offset="55%" stop-color="#0D9488" />
+      <stop offset="100%" stop-color="#34D399" />
+    </linearGradient>
+    <radialGradient id="sheen" cx="28" cy="24" r="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.20" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0" />
+    </radialGradient>
+    <clipPath id="squircle">
+      <rect x="18" y="18" width="72" height="72" rx="17" ry="17" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect x="0" y="0" width="108" height="108" fill="url(#bg)" />
+    <rect x="0" y="0" width="108" height="108" fill="url(#sheen)" />
+    <g>
+      <rect x="33" y="31" width="48" height="32" rx="5" fill="#CCFBF1" fill-opacity="0.55" />
+      <rect x="26" y="45" width="48" height="33" rx="5" fill="#000000" fill-opacity="0.18" />
+      <rect x="26" y="42" width="48" height="33" rx="5" fill="#FFFFFF" />
+      <rect x="33" y="51" width="12" height="11" rx="2.5" fill="#0D9488" />
+      <path fill="none" stroke="#0D9488" stroke-width="3.2" stroke-linecap="round" d="M50,52 A6.5,6.5 0 0 1 50,62" />
+      <path fill="none" stroke="#14B8A6" stroke-width="3.2" stroke-linecap="round" d="M55,48.5 A11,11 0 0 1 55,65.5" />
+      <circle cx="71" cy="71" r="12" fill="#F59E0B" />
+      <path fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round" d="M65,69 A6.5,6.5 0 0 1 76,68 M77,73 A6.5,6.5 0 0 1 66,74" />
+      <path fill="#FFFFFF" d="M77,64 L78,70 L72,69 Z M65,78 L64,72 L70,73 Z" />
+    </g>
+  </g>
+</svg>

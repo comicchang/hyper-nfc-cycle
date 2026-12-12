@@ -126,6 +126,17 @@ public class ConfigActivity extends Activity {
         tlp.rightMargin = dp(6);
         header.addView(themeBtn, tlp);
 
+        TextView restartPill = ui.pill("重启", ui.accentSoft, ui.accent);
+        restartPill.setOnClickListener(v -> HyperUi.restartScopedApps(this, restartPill, null, () -> {
+            if (mConnBadge != null) {
+                mConnBadge.postDelayed(this::queryCards, 1500L);
+            }
+        }));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.rightMargin = dp(6);
+        header.addView(restartPill, rlp);
+
         mConnBadge = ui.pill("连接中", ui.surface, ui.muted);
         header.addView(mConnBadge);
         page.addView(header, lpMatchWrap(0, dp(12)));
@@ -200,7 +211,15 @@ public class ConfigActivity extends Activity {
         LinearLayout.LayoutParams op2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         op2.leftMargin = dp(8);
         opRow.addView(refreshBtn, op2);
-        cfgCard.addView(opRow);
+        cfgCard.addView(opRow, lpMatchWrap(0, dp(8)));
+
+        TextView restartScopeBtn = ui.secondaryButton("重启作用域应用（NFC + 小米智能卡）");
+        restartScopeBtn.setOnClickListener(v -> HyperUi.restartScopedApps(this, restartScopeBtn, null, () -> {
+            if (mConnBadge != null) {
+                mConnBadge.postDelayed(this::queryCards, 1500L);
+            }
+        }));
+        cfgCard.addView(restartScopeBtn);
         page.addView(cfgCard, lpMatchWrap(0, dp(4)));
 
         // 分组：事件日志

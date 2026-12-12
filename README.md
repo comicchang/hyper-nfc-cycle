@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/icon.svg" width="84" height="84" alt="HyperNfcCycle Icon" />
+
 # hyper-nfc-cycle（NFC 门禁多卡轮询）
 
 **小米 HyperOS 门禁卡刷卡自动按序轮询——仅限门禁卡，支持 2 张、3 张或更多门禁卡循环切换，息屏也稳**
