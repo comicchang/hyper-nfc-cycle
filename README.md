@@ -23,7 +23,7 @@
 
 日常进出园区、办公楼、考勤机、小区单元门时，经常需要连续刷 2 张甚至 3–4 张不同的门禁 IC 卡。小米钱包默认停在当前卡不动，每次都要亮屏解锁、滑卡再刷。
 
-**hyper-nfc-cycle**（原 `NfcCardToggle`，包名保持 `com.local.nfctoggle` 不变）把多张门禁卡变成顺滑的循环队列：
+**hyper-nfc-cycle**（原 `NfcCardToggle`，包名保持 `com.ooxxcc.nfctoggle` 不变）把多张门禁卡变成顺滑的循环队列：
 
 - **支持多卡按序循环**：不限于 2 张卡，可以把 2 张、3 张或更多门禁卡排成 `#1 → #2 → #3 → #1` 的固定顺序，随时用 `↑ / ↓` 调序。
 - **严格仅限门禁卡**：只读取和切换 MIFARE 门禁卡，从底层与界面双重排除公交卡、银行卡、车钥匙、eID；未选进轮询队列的其他门禁卡也绝不触碰。
@@ -57,9 +57,9 @@
 
 | 路径 | 用途 |
 |---|---|
-| `src/com/local/nfctoggle/CardRingRouter.java` | 纯 Java 门禁卡类型校验与 N 卡循环路由引擎（零 Android 依赖，可 JVM 直测） |
-| `src/com/local/nfctoggle/MainHook.java` | 双进程 Hook（`com.android.nfc` 唤醒防休眠 + `com.miui.tsmclient` 门禁卡循环切换） |
-| `src/com/local/nfctoggle/ConfigActivity.java` | 深色卡片配置界面（门禁卡多选、↑/↓ 排序、循环顺序预览、日志面板） |
+| `src/com/ooxxcc/nfctoggle/CardRingRouter.java` | 纯 Java 门禁卡类型校验与 N 卡循环路由引擎（零 Android 依赖，可 JVM 直测） |
+| `src/com/ooxxcc/nfctoggle/MainHook.java` | 双进程 Hook（`com.android.nfc` 唤醒防休眠 + `com.miui.tsmclient` 门禁卡循环切换） |
+| `src/com/ooxxcc/nfctoggle/ConfigActivity.java` | 深色卡片配置界面（门禁卡多选、↑/↓ 排序、循环顺序预览、日志面板） |
 | `tests/CardRingRouterTest.java` | 门禁卡过滤与 2/3/4 卡循环路由单元测试（5 组） |
 | `tests/test_repo_hygiene.py` | 脱敏、二进制白名单与 `inject_dex.py` 自动化门禁 |
 

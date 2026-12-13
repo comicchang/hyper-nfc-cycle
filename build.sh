@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the NfcCardToggle Xposed module APK (com.local.nfctoggle).
+# Build the NfcCardToggle Xposed module APK (com.ooxxcc.nfctoggle).
 # Toolchain: javac + AOSP prebuilts (android.jar, zipalign, d8)
 # + Android build-tools (aapt2, apksigner).
 set -euo pipefail
@@ -43,8 +43,12 @@ sh "$AOSP_D8" --min-api 29 --output "$OUT/dex" "$OUT/classes.jar"
 
 echo "== aapt2 compile + link"
 "$BT/aapt2" compile --dir "$ROOT/res" -o "$OUT/res.zip"
+ASSETS_ARGS=()
+if [ -d "$ROOT/assets" ]; then
+  ASSETS_ARGS=(-A "$ROOT/assets")
+fi
 "$BT/aapt2" link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" \
-  "$OUT/res.zip" -A "$ROOT/assets" -o "$OUT/base.apk"
+  "$OUT/res.zip" "${ASSETS_ARGS[@]}" -o "$OUT/base.apk"
 
 echo "== inject classes.dex"
 python3 "$ROOT/inject_dex.py" "$OUT/base.apk" "$OUT/dex/classes.dex"

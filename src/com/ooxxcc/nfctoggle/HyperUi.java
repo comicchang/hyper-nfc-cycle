@@ -1,4 +1,4 @@
-package com.local.nfctoggle;
+package com.ooxxcc.nfctoggle;
 
 import android.app.Activity;
 import android.content.Context;
@@ -376,23 +376,33 @@ public final class HyperUi {
             boolean ok = false;
             String detail = "";
             try {
-                Process proc = new ProcessBuilder("su", "-c", cmd.toString())
+                final Process proc = new ProcessBuilder("su", "-c", cmd.toString())
                         .redirectErrorStream(true)
                         .start();
-                StringBuilder out = new StringBuilder();
-                try (BufferedReader br = new BufferedReader(
-                        new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        if (out.length() > 0) out.append('\n');
-                        out.append(line);
+                final StringBuilder out = new StringBuilder();
+                Thread drainer = new Thread(() -> {
+                    try (BufferedReader br = new BufferedReader(
+                            new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = br.readLine()) != null) {
+                            if (out.length() < 4096) {
+                                if (out.length() > 0) out.append('\n');
+                                out.append(line);
+                            }
+                        }
+                    } catch (Throwable ignored) {
                     }
-                }
+                }, "su-output-drainer");
+                drainer.setDaemon(true);
+                drainer.start();
+
                 boolean finished = proc.waitFor(10, TimeUnit.SECONDS);
                 if (!finished) {
                     proc.destroyForcibly();
+                    drainer.join(500L);
                     detail = "执行超时";
                 } else {
+                    drainer.join(1000L);
                     int code = proc.exitValue();
                     ok = (code == 0);
                     detail = out.toString().trim();

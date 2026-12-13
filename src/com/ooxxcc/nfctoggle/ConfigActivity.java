@@ -1,4 +1,4 @@
-package com.local.nfctoggle;
+package com.ooxxcc.nfctoggle;
 
 import android.app.Activity;
 import android.content.BroadcastReceiver;
@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 门禁多卡循环轮询配置界面（支持 2 张及以上任意数量门禁卡，严格排除非门禁卡）。
@@ -49,14 +50,21 @@ public class ConfigActivity extends Activity {
     private final Map<String, String> mAllDoorCards = new LinkedHashMap<>();
     private final List<String> mSelectedRing = new ArrayList<>();
     private boolean mReceiverRegistered = false;
+    private boolean mFormHydrated = false;
+    private String mExpectedNonce = "";
+    private String mPendingSaveNonce = "";
 
     private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (intent == null || intent.getAction() == null) return;
+            String nonce = intent.getStringExtra(MainHook.EXTRA_QUERY_NONCE);
+            if (mExpectedNonce.isEmpty() || !mExpectedNonce.equals(nonce)) {
+                return;
+            }
             String action = intent.getAction();
             if (MainHook.ACTION_CARDS_RESULT.equals(action)) {
-                updateFromResult(intent);
+                updateFromResult(intent, nonce);
             } else if (MainHook.ACTION_TOGGLE_RESULT.equals(action)) {
                 String msg = intent.getStringExtra("message");
                 Toast.makeText(ConfigActivity.this, msg != null ? msg : "切换完成", Toast.LENGTH_SHORT).show();
@@ -197,17 +205,16 @@ public class ConfigActivity extends Activity {
         LinearLayout opRow = new LinearLayout(this);
         opRow.setOrientation(LinearLayout.HORIZONTAL);
         TextView testBtn = ui.secondaryButton("手动切下一张测试");
-        testBtn.setOnClickListener(v -> {
-            Intent i = new Intent(MainHook.ACTION_MANUAL_TOGGLE);
-            i.setPackage(MainHook.PKG_TSM);
-            sendBroadcast(i);
-        });
+        testBtn.setOnClickListener(v -> sendTsmControl(MainHook.ACTION_MANUAL_TOGGLE, null));
         LinearLayout.LayoutParams op1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         op1.rightMargin = dp(8);
         opRow.addView(testBtn, op1);
 
         TextView refreshBtn = ui.secondaryButton("刷新门禁卡与日志");
-        refreshBtn.setOnClickListener(v -> queryCards());
+        refreshBtn.setOnClickListener(v -> {
+            mFormHydrated = false;
+            queryCards();
+        });
         LinearLayout.LayoutParams op2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         op2.leftMargin = dp(8);
         opRow.addView(refreshBtn, op2);
@@ -230,11 +237,7 @@ public class ConfigActivity extends Activity {
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         TextView clearBtn = makeText("清空", 12, ui.accent, true);
         clearBtn.setPadding(dp(12), dp(10), dp(12), dp(4));
-        clearBtn.setOnClickListener(v -> {
-            Intent i = new Intent(MainHook.ACTION_CLEAR_LOGS);
-            i.setPackage(MainHook.PKG_TSM);
-            sendBroadcast(i);
-        });
+        clearBtn.setOnClickListener(v -> sendTsmControl(MainHook.ACTION_CLEAR_LOGS, null));
         logSecRow.addView(clearBtn);
         page.addView(logSecRow);
 
@@ -252,16 +255,28 @@ public class ConfigActivity extends Activity {
         setContentView(scroll);
     }
 
-    private void queryCards() {
-        Intent i = new Intent(MainHook.ACTION_QUERY_CARDS);
+    private String sendTsmControl(String action, Bundle extras) {
+        String nonce = UUID.randomUUID().toString();
+        mExpectedNonce = nonce;
+        Intent i = new Intent(action);
         i.setPackage(MainHook.PKG_TSM);
+        i.putExtra(MainHook.EXTRA_QUERY_NONCE, nonce);
+        if (extras != null) {
+            i.putExtras(extras);
+        }
         sendBroadcast(i);
+        return nonce;
     }
 
-    private void updateFromResult(Intent intent) {
+    private void queryCards() {
+        sendTsmControl(MainHook.ACTION_QUERY_CARDS, null);
+    }
+
+    private void updateFromResult(Intent intent, String nonce) {
         ArrayList<String> aids = intent.getStringArrayListExtra("aids");
         ArrayList<String> names = intent.getStringArrayListExtra("names");
         ArrayList<String> savedRing = intent.getStringArrayListExtra(MainHook.KEY_RING_AIDS);
+        boolean ringConfigured = intent.getBooleanExtra(MainHook.KEY_RING_CONFIGURED, false);
         String activeAid = intent.getStringExtra("active_aid");
         String defaultAid = intent.getStringExtra("default_aid");
         boolean enabled = intent.getBooleanExtra(MainHook.KEY_ENABLED, true);
@@ -277,26 +292,36 @@ public class ConfigActivity extends Activity {
             }
         }
 
-        mSelectedRing.clear();
-        if (savedRing != null) {
-            for (String aid : savedRing) {
-                if (mAllDoorCards.containsKey(aid) && !mSelectedRing.contains(aid)) {
-                    mSelectedRing.add(aid);
-                }
-            }
-        }
-        if (mSelectedRing.isEmpty() && mAllDoorCards.size() >= 2) {
-            int added = 0;
-            for (String aid : mAllDoorCards.keySet()) {
-                mSelectedRing.add(aid);
-                if (++added >= 2) break;
-            }
+        boolean isSaveAck = intent.getBooleanExtra(MainHook.EXTRA_SAVE_ACK, false)
+                && !mPendingSaveNonce.isEmpty() && mPendingSaveNonce.equals(nonce);
+        if (isSaveAck) {
+            mPendingSaveNonce = "";
+            Toast.makeText(this, "小米智能卡已确认保存生效", Toast.LENGTH_SHORT).show();
         }
 
-        mEnableSwitch.setChecked(enabled);
-        mVibrateSwitch.setChecked(vibrate);
-        mSettleInput.setText(String.valueOf(settleMs));
-        mCooldownInput.setText(String.valueOf(cooldownMs));
+        if (!mFormHydrated || isSaveAck) {
+            mSelectedRing.clear();
+            if (savedRing != null) {
+                for (String aid : savedRing) {
+                    if (mAllDoorCards.containsKey(aid) && !mSelectedRing.contains(aid)) {
+                        mSelectedRing.add(aid);
+                    }
+                }
+            }
+            // 仅在从未保存过配置的首次接入时预选前 2 张作为建议，不覆盖用户主动清空的意图
+            if (!ringConfigured && mSelectedRing.isEmpty() && mAllDoorCards.size() >= 2) {
+                int added = 0;
+                for (String aid : mAllDoorCards.keySet()) {
+                    mSelectedRing.add(aid);
+                    if (++added >= 2) break;
+                }
+            }
+            mEnableSwitch.setChecked(enabled);
+            mVibrateSwitch.setChecked(vibrate);
+            mSettleInput.setText(String.valueOf(settleMs));
+            mCooldownInput.setText(String.valueOf(cooldownMs));
+            mFormHydrated = true;
+        }
         if (recentLogs != null) {
             mLogView.setText(recentLogs);
         }
@@ -427,15 +452,25 @@ public class ConfigActivity extends Activity {
         int settleMs = parseInt(mSettleInput.getText().toString(), MainHook.DEFAULT_SETTLE_MS);
         int cooldownMs = parseInt(mCooldownInput.getText().toString(), MainHook.DEFAULT_COOLDOWN_MS);
 
-        Intent i = new Intent(MainHook.ACTION_UPDATE_CONFIG);
-        i.setPackage(MainHook.PKG_TSM);
-        i.putExtra(MainHook.KEY_ENABLED, mEnableSwitch.isChecked());
-        i.putStringArrayListExtra(MainHook.KEY_RING_AIDS, new ArrayList<>(mSelectedRing));
-        i.putExtra(MainHook.KEY_SETTLE_MS, settleMs);
-        i.putExtra(MainHook.KEY_COOLDOWN_MS, cooldownMs);
-        i.putExtra(MainHook.KEY_VIBRATE, mVibrateSwitch.isChecked());
-        sendBroadcast(i);
-        Toast.makeText(this, "已保存 " + mSelectedRing.size() + " 张门禁卡轮询顺序并生效", Toast.LENGTH_SHORT).show();
+        Bundle extras = new Bundle();
+        extras.putBoolean(MainHook.KEY_ENABLED, mEnableSwitch.isChecked());
+        extras.putStringArrayList(MainHook.KEY_RING_AIDS, new ArrayList<>(mSelectedRing));
+        extras.putInt(MainHook.KEY_SETTLE_MS, settleMs);
+        extras.putInt(MainHook.KEY_COOLDOWN_MS, cooldownMs);
+        extras.putBoolean(MainHook.KEY_VIBRATE, mVibrateSwitch.isChecked());
+        final String nonce = sendTsmControl(MainHook.ACTION_UPDATE_CONFIG, extras);
+        mPendingSaveNonce = nonce;
+        Toast.makeText(this, "已发送配置，等待小米智能卡确认…", Toast.LENGTH_SHORT).show();
+        if (mConnBadge != null) {
+            mConnBadge.postDelayed(() -> {
+                if (nonce.equals(mPendingSaveNonce)) {
+                    mPendingSaveNonce = "";
+                    Toast.makeText(ConfigActivity.this,
+                            "小米智能卡暂未响应（请确认已在 Vector 勾选作用域并点重启作用域应用）",
+                            Toast.LENGTH_LONG).show();
+                }
+            }, 2500L);
+        }
     }
 
     private EditText addNumField(LinearLayout parent, String label, String def, boolean rightGap) {

@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.local.nfctoggle"
+    package="com.ooxxcc.nfctoggle"
     android:versionCode="1"
     android:versionName="1.0">
 
     <uses-sdk
         android:minSdkVersion="29"
         android:targetSdkVersion="34" />
+
+    <permission
+        android:name="com.ooxxcc.nfctoggle.permission.CONTROL"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.ooxxcc.nfctoggle.permission.CONTROL" />
 
     <application
         android:allowBackup="false"
@@ -28,7 +33,7 @@
             android:resource="@array/xposedscope" />
 
         <activity
-            android:name="com.local.nfctoggle.ConfigActivity"
+            android:name="com.ooxxcc.nfctoggle.ConfigActivity"
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
             <intent-filter>

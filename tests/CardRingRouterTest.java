@@ -1,4 +1,4 @@
-package com.local.nfctoggle;
+package com.ooxxcc.nfctoggle;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,6 +27,9 @@ public class CardRingRouterTest {
         assertFalse(CardRingRouter.isDoorAccessCard("BANK_UNIONPAY", "A0000004"), "bank card must be rejected");
         assertFalse(CardRingRouter.isDoorAccessCard("CAR_KEY", "A0000005"), "car key must be rejected");
         assertFalse(CardRingRouter.isDoorAccessCard("EID", "A0000006"), "eID must be rejected");
+        assertFalse(CardRingRouter.isDoorAccessCard("CITY_UCC", "A0000007"), "city transit must be rejected");
+        assertFalse(CardRingRouter.isDoorAccessCard("SIM_PAY", "A0000008"), "payment card must be rejected");
+        assertFalse(CardRingRouter.isDoorAccessCard("交通卡", "A0000009"), "Chinese transit must be rejected");
         assertFalse(CardRingRouter.isDoorAccessCard("MIFARE_ENTRANCE", "  "), "blank AID must be rejected");
     }
 

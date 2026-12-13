@@ -22,7 +22,7 @@
 
 Swiping through 2, 3, or more MIFARE door/access cards (building gate, elevator, office badge) forces repeated screen unlocks and manual card switching in Xiaomi Wallet.
 
-**hyper-nfc-cycle** (package `com.local.nfctoggle`) automates cyclic rotation across any `N >= 2` door cards:
+**hyper-nfc-cycle** (package `com.ooxxcc.nfctoggle`) automates cyclic rotation across any `N >= 2` door cards:
 - **Strictly door/access cards only**: filters out transit cards, bank cards, car keys, and eID at both discovery and switching time.
 - **Ordered N-card ring**: tap to add/remove door cards and reorder (`↑`/`↓`) to match your physical path (`#1 → #2 → #3 → #1`). Unselected cards are never touched.
 - **Screen-off reliable**: holds a brief `PARTIAL_WAKE_LOCK` and unfreezes `com.miui.tsmclient` before delivering `ACTION_RF_OFF`.

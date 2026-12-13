@@ -1,4 +1,4 @@
-package com.local.nfctoggle;
+package com.ooxxcc.nfctoggle;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -32,13 +32,18 @@ public final class CardRingRouter {
             return true;
         }
         String t = cardType.trim().toUpperCase(Locale.US);
-        if (t.contains("BANK") || t.contains("UNIONPAY") || t.contains("CREDIT") || t.contains("DEBIT")) {
+        if (t.contains("BANK") || t.contains("UNIONPAY") || t.contains("CREDIT") || t.contains("DEBIT")
+                || t.contains("PAY") || t.contains("WALLET") || t.contains("银行") || t.contains("信用卡")
+                || t.contains("借记卡")) {
             return false;
         }
-        if (t.contains("TRANSIT") || t.contains("TRAFFIC") || t.contains("BUS") || t.contains("SUBWAY")) {
+        if (t.contains("TRANSIT") || t.contains("TRAFFIC") || t.contains("BUS") || t.contains("SUBWAY")
+                || t.contains("METRO") || t.contains("CITY") || t.contains("公交") || t.contains("交通")
+                || t.contains("地铁")) {
             return false;
         }
-        if (t.contains("CAR_KEY") || t.contains("CARKEY") || t.contains("DIGITAL_KEY") || t.equals("EID")) {
+        if (t.contains("CAR_KEY") || t.contains("CARKEY") || t.contains("DIGITAL_KEY")
+                || t.equals("EID") || t.contains("车钥匙")) {
             return false;
         }
         return true;

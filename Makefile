@@ -7,8 +7,8 @@ check: test-java test-unit test-immunity docs-check
 
 test-java:
 	@mkdir -p out/test-classes
-	@javac --release 11 -d out/test-classes src/com/local/nfctoggle/CardRingRouter.java tests/CardRingRouterTest.java
-	@java -cp out/test-classes com.local.nfctoggle.CardRingRouterTest
+	@javac --release 11 -d out/test-classes src/com/ooxxcc/nfctoggle/CardRingRouter.java tests/CardRingRouterTest.java
+	@java -cp out/test-classes com.ooxxcc.nfctoggle.CardRingRouterTest
 
 test-unit:
 	python3 -m unittest discover -s tests -p "test_*.py" -v

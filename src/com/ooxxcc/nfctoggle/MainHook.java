@@ -1,4 +1,4 @@
-package com.local.nfctoggle;
+package com.ooxxcc.nfctoggle;
 
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
@@ -32,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
@@ -40,26 +42,34 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /**
- * NFC 门禁多卡自动循环轮询模块（v4）：
+ * NFC 门禁多卡自动循环轮询模块（v4.1）：
  * 1. 严格仅限门禁卡（MIFARE / 门禁 IC 卡），自动过滤并拒绝切换公交卡、银行卡、车钥匙等非门禁卡。
- * 2. 支持 2 张及以上任意数量门禁卡按用户自定义顺序循环轮询（C1 → C2 → ... → Cn → C1）。
- * 3. com.android.nfc 侧持有短 PARTIAL_WAKE_LOCK 并唤醒解冻 com.miui.tsmclient，保障息屏刷卡同样稳定切换。
+ * 2. 控制通道与 RF 通道隔离：控制动作（改配置/手动切卡/查卡/清日志）受 signature 权限保护；
+ *    RF 通道（来自 com.android.nfc）带单调 rf_seq 序列号与 750ms 冷启动幂等补发，解决 TSM 冷进程漏切卡。
+ * 3. TSM 侧所有状态转换、防抖任务与日志落盘统一在串行工作线程执行，零跨线程竞态、零主线程 I/O。
+ * 4. 切换顺序改为先经 DaemonService 激活，激活成功后再写默认卡，避免激活失败留下默认卡不一致。
  */
 public class MainHook implements IXposedHookLoadPackage {
 
     public static final String TAG = "HyperNfcCycle";
-    public static final String PKG_SELF = "com.local.nfctoggle";
+    public static final String PKG_SELF = "com.ooxxcc.nfctoggle";
     public static final String PKG_NFC = "com.android.nfc";
     public static final String PKG_TSM = "com.miui.tsmclient";
+    public static final String PERM_CONTROL = "com.ooxxcc.nfctoggle.permission.CONTROL";
 
-    public static final String ACTION_RF_ON = "com.local.nfctoggle.ACTION_RF_ON";
-    public static final String ACTION_RF_OFF = "com.local.nfctoggle.ACTION_RF_OFF";
-    public static final String ACTION_QUERY_CARDS = "com.local.nfctoggle.ACTION_QUERY_CARDS";
-    public static final String ACTION_CARDS_RESULT = "com.local.nfctoggle.ACTION_CARDS_RESULT";
-    public static final String ACTION_UPDATE_CONFIG = "com.local.nfctoggle.ACTION_UPDATE_CONFIG";
-    public static final String ACTION_MANUAL_TOGGLE = "com.local.nfctoggle.ACTION_MANUAL_TOGGLE";
-    public static final String ACTION_TOGGLE_RESULT = "com.local.nfctoggle.ACTION_TOGGLE_RESULT";
-    public static final String ACTION_CLEAR_LOGS = "com.local.nfctoggle.ACTION_CLEAR_LOGS";
+    public static final String ACTION_RF_ON = "com.ooxxcc.nfctoggle.ACTION_RF_ON";
+    public static final String ACTION_RF_OFF = "com.ooxxcc.nfctoggle.ACTION_RF_OFF";
+    public static final String ACTION_QUERY_CARDS = "com.ooxxcc.nfctoggle.ACTION_QUERY_CARDS";
+    public static final String ACTION_CARDS_RESULT = "com.ooxxcc.nfctoggle.ACTION_CARDS_RESULT";
+    public static final String ACTION_UPDATE_CONFIG = "com.ooxxcc.nfctoggle.ACTION_UPDATE_CONFIG";
+    public static final String ACTION_MANUAL_TOGGLE = "com.ooxxcc.nfctoggle.ACTION_MANUAL_TOGGLE";
+    public static final String ACTION_TOGGLE_RESULT = "com.ooxxcc.nfctoggle.ACTION_TOGGLE_RESULT";
+    public static final String ACTION_CLEAR_LOGS = "com.ooxxcc.nfctoggle.ACTION_CLEAR_LOGS";
+
+    public static final String EXTRA_QUERY_NONCE = "query_nonce";
+    public static final String EXTRA_SAVE_ACK = "save_ack";
+    private static final String EXTRA_RF_SEQ = "rf_seq";
+    private static final long COLD_START_RETRY_MS = 750L;
 
     private static final String ACTION_TSM_WAKE_UP = "com.miui.tsmclient.action.WAKE_UP_DAEMON";
     private static final String CLS_TSM_MONITOR = "com.miui.tsmclient.service.NfcEventMonitorService";
@@ -67,6 +77,7 @@ public class MainHook implements IXposedHookLoadPackage {
     private static final String PREF_NAME = "nfc_card_toggle_cfg";
     public static final String KEY_ENABLED = "enabled";
     public static final String KEY_RING_AIDS = "ring_aids";
+    public static final String KEY_RING_CONFIGURED = "ring_configured";
     private static final String KEY_AID_A = "aid_a";
     private static final String KEY_AID_B = "aid_b";
     public static final String KEY_SETTLE_MS = "settle_ms";
@@ -80,18 +91,23 @@ public class MainHook implements IXposedHookLoadPackage {
 
     // com.android.nfc 侧状态
     private static volatile long sLastFieldOnMs = 0L;
+    private static final AtomicLong sRfOffSeq = new AtomicLong(0L);
     private static PowerManager.WakeLock sNfcWakeLock;
+    private static Handler sNfcHandler;
+    private static Runnable sPendingRfOffRetry;
 
-    // com.miui.tsmclient 侧状态
+    // com.miui.tsmclient 侧状态（除 sInRfField 供切换前即时复检外，均仅由 sWorkerHandler 单线程读写）
     private static volatile boolean sTsmInitialized = false;
     private static volatile long sLastSwitchElapsedMs = 0L;
     private static volatile String sLastSourceAid = "";
     private static volatile String sLastTargetAid = "";
     private static volatile boolean sInRfField = false;
+    private static long sLastHandledRfSeq = -1L;
     private static Handler sWorkerHandler;
     private static Runnable sPendingToggle;
     private static PowerManager.WakeLock sTsmWakeLock;
     private static final Object sLogLock = new Object();
+    private static final SimpleDateFormat sLogDateFmt = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
@@ -100,6 +116,17 @@ public class MainHook implements IXposedHookLoadPackage {
         } else if (PKG_TSM.equals(lpparam.packageName) && PKG_TSM.equals(lpparam.processName)) {
             hookTsmClient(lpparam);
         }
+    }
+
+    private static Handler getNfcHandler() {
+        if (sNfcHandler == null) {
+            synchronized (MainHook.class) {
+                if (sNfcHandler == null) {
+                    sNfcHandler = new Handler(Looper.getMainLooper());
+                }
+            }
+        }
+        return sNfcHandler;
     }
 
     private static void acquireNfcWakeLock(Context ctx, long timeoutMs) {
@@ -150,6 +177,21 @@ public class MainHook implements IXposedHookLoadPackage {
         }
     }
 
+    private static void sendRfOffBroadcast(Context ctx, long seq, long duration, long sentMs, boolean isRetry) {
+        try {
+            Intent intent = new Intent(ACTION_RF_OFF);
+            intent.setPackage(PKG_TSM);
+            intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
+            intent.putExtra(EXTRA_RF_SEQ, seq);
+            intent.putExtra("duration_ms", duration);
+            intent.putExtra("nfc_sent_ms", sentMs);
+            ctx.sendBroadcast(intent);
+            Log.i(TAG, "[NFC] sent ACTION_RF_OFF seq=" + seq + " duration=" + duration + "ms retry=" + isRetry);
+        } catch (Throwable t) {
+            Log.e(TAG, "[NFC] send ACTION_RF_OFF failed", t);
+        }
+    }
+
     private void hookNfcService(XC_LoadPackage.LoadPackageParam lpparam) {
         try {
             XposedHelpers.findAndHookMethod(
@@ -180,43 +222,62 @@ public class MainHook implements IXposedHookLoadPackage {
                     new XC_MethodHook() {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
-                            boolean fieldOn = (Boolean) param.args[0];
-                            long now = SystemClock.elapsedRealtime();
-                            Context ctx = null;
                             try {
-                                ctx = (Context) XposedHelpers.getObjectField(param.thisObject, "mContext");
-                            } catch (Throwable ignored) {
-                            }
-                            if (fieldOn) {
-                                sLastFieldOnMs = now;
-                                if (ctx != null) {
-                                    acquireNfcWakeLock(ctx, 2000L);
-                                    try {
-                                        Intent intent = new Intent(ACTION_RF_ON);
-                                        intent.setPackage(PKG_TSM);
-                                        intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
-                                        ctx.sendBroadcast(intent);
-                                    } catch (Throwable ignored) {
-                                    }
-                                }
-                                return;
-                            }
-                            long duration = (sLastFieldOnMs > 0) ? (now - sLastFieldOnMs) : -1L;
-                            sLastFieldOnMs = 0L;
-                            if (ctx != null) {
-                                acquireNfcWakeLock(ctx, 2500L);
-                                wakeTsmProcess(ctx);
+                                boolean fieldOn = (Boolean) param.args[0];
+                                long now = SystemClock.elapsedRealtime();
+                                Context ctx = null;
                                 try {
-                                    Intent intent = new Intent(ACTION_RF_OFF);
-                                    intent.setPackage(PKG_TSM);
-                                    intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
-                                    intent.putExtra("duration_ms", duration);
-                                    intent.putExtra("nfc_sent_ms", now);
-                                    ctx.sendBroadcast(intent);
-                                    Log.i(TAG, "[NFC] sent ACTION_RF_OFF duration=" + duration + "ms");
-                                } catch (Throwable t) {
-                                    Log.e(TAG, "[NFC] send ACTION_RF_OFF failed", t);
+                                    ctx = (Context) XposedHelpers.getObjectField(param.thisObject, "mContext");
+                                } catch (Throwable ignored) {
                                 }
+                                Handler nfcHandler = getNfcHandler();
+                                if (fieldOn) {
+                                    sLastFieldOnMs = now;
+                                    synchronized (MainHook.class) {
+                                        if (sPendingRfOffRetry != null) {
+                                            nfcHandler.removeCallbacks(sPendingRfOffRetry);
+                                            sPendingRfOffRetry = null;
+                                        }
+                                    }
+                                    if (ctx != null) {
+                                        acquireNfcWakeLock(ctx, 2000L);
+                                        try {
+                                            Intent intent = new Intent(ACTION_RF_ON);
+                                            intent.setPackage(PKG_TSM);
+                                            intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND | Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
+                                            ctx.sendBroadcast(intent);
+                                        } catch (Throwable ignored) {
+                                        }
+                                    }
+                                    return;
+                                }
+                                final long duration = (sLastFieldOnMs > 0) ? (now - sLastFieldOnMs) : -1L;
+                                sLastFieldOnMs = 0L;
+                                if (ctx != null) {
+                                    final Context appCtx = ctx.getApplicationContext();
+                                    final long seq = sRfOffSeq.incrementAndGet();
+                                    acquireNfcWakeLock(appCtx, 2500L);
+                                    wakeTsmProcess(appCtx);
+                                    sendRfOffBroadcast(appCtx, seq, duration, now, false);
+
+                                    // 若 TSM 进程处于被杀冷启动，首次动态广播可能早于 receiver 注册；
+                                    // 750ms 后携带同一 rf_seq 做一次幂等补发，热进程按 rf_seq 去重零重复切换。
+                                    Runnable retry = new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            sendRfOffBroadcast(appCtx, seq, duration, SystemClock.elapsedRealtime(), true);
+                                        }
+                                    };
+                                    synchronized (MainHook.class) {
+                                        if (sPendingRfOffRetry != null) {
+                                            nfcHandler.removeCallbacks(sPendingRfOffRetry);
+                                        }
+                                        sPendingRfOffRetry = retry;
+                                    }
+                                    nfcHandler.postDelayed(retry, COLD_START_RETRY_MS);
+                                }
+                            } catch (Throwable t) {
+                                Log.e(TAG, "[NFC] onFieldChangeDetected hook error", t);
                             }
                         }
                     });
@@ -259,15 +320,11 @@ public class MainHook implements IXposedHookLoadPackage {
         ht.start();
         sWorkerHandler = new Handler(ht.getLooper());
 
-        IntentFilter filter = new IntentFilter();
-        filter.addAction(ACTION_RF_ON);
-        filter.addAction(ACTION_RF_OFF);
-        filter.addAction(ACTION_QUERY_CARDS);
-        filter.addAction(ACTION_UPDATE_CONFIG);
-        filter.addAction(ACTION_MANUAL_TOGGLE);
-        filter.addAction(ACTION_CLEAR_LOGS);
-
-        BroadcastReceiver receiver = new BroadcastReceiver() {
+        // 1. RF 事件通道（来自系统进程 com.android.nfc，不持有模块自签权限；事件天然受冷却与 rf_seq 去重保护）
+        IntentFilter rfFilter = new IntentFilter();
+        rfFilter.addAction(ACTION_RF_ON);
+        rfFilter.addAction(ACTION_RF_OFF);
+        BroadcastReceiver rfReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
                 if (intent == null || intent.getAction() == null) {
@@ -276,34 +333,62 @@ public class MainHook implements IXposedHookLoadPackage {
                 final String action = intent.getAction();
                 if (ACTION_RF_ON.equals(action)) {
                     sInRfField = true;
-                    boolean cancelled = false;
-                    if (sPendingToggle != null && sWorkerHandler != null) {
-                        sWorkerHandler.removeCallbacks(sPendingToggle);
-                        sPendingToggle = null;
-                        cancelled = true;
-                    }
-                    final boolean wasCancelled = cancelled;
-                    sWorkerHandler.post(() -> appendEventLog(appCtx, "RF_ON",
-                            "screen=" + isInteractive(appCtx) + (wasCancelled ? " cancelled_pending=true" : "")));
+                    sWorkerHandler.post(() -> {
+                        boolean cancelled = false;
+                        if (sPendingToggle != null) {
+                            sWorkerHandler.removeCallbacks(sPendingToggle);
+                            sPendingToggle = null;
+                            cancelled = true;
+                        }
+                        appendEventLog(appCtx, "RF_ON",
+                                "screen=" + isInteractive(appCtx) + (cancelled ? " cancelled_pending=true" : ""));
+                    });
                 } else if (ACTION_RF_OFF.equals(action)) {
                     acquireTsmWakeLock(appCtx, 3500L);
                     sInRfField = false;
+                    final long rfSeq = intent.getLongExtra(EXTRA_RF_SEQ, -1L);
                     final long durationMs = intent.getLongExtra("duration_ms", -1L);
                     final long nfcSentMs = intent.getLongExtra("nfc_sent_ms", 0L);
                     final long ipcDelayMs = nfcSentMs > 0 ? Math.max(0L, SystemClock.elapsedRealtime() - nfcSentMs) : -1L;
-                    scheduleAutoToggle(appCtx, cl, durationMs, ipcDelayMs);
-                } else if (ACTION_QUERY_CARDS.equals(action)) {
-                    sWorkerHandler.post(() -> handleQueryCards(appCtx, cl));
+                    sWorkerHandler.post(() -> {
+                        if (rfSeq > 0 && rfSeq == sLastHandledRfSeq) {
+                            return;
+                        }
+                        if (rfSeq > 0) {
+                            sLastHandledRfSeq = rfSeq;
+                        }
+                        scheduleAutoToggleOnWorker(appCtx, cl, durationMs, ipcDelayMs);
+                    });
+                }
+            }
+        };
+
+        // 2. 控制通道（仅放行持有本模块自签 signature 权限 PERM_CONTROL 的发送方，阻断任意第三方应用）
+        IntentFilter ctrlFilter = new IntentFilter();
+        ctrlFilter.addAction(ACTION_QUERY_CARDS);
+        ctrlFilter.addAction(ACTION_UPDATE_CONFIG);
+        ctrlFilter.addAction(ACTION_MANUAL_TOGGLE);
+        ctrlFilter.addAction(ACTION_CLEAR_LOGS);
+        BroadcastReceiver ctrlReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null || intent.getAction() == null) {
+                    return;
+                }
+                final String action = intent.getAction();
+                final String nonce = intent.getStringExtra(EXTRA_QUERY_NONCE);
+                if (ACTION_QUERY_CARDS.equals(action)) {
+                    sWorkerHandler.post(() -> handleQueryCards(appCtx, cl, nonce, false));
                 } else if (ACTION_UPDATE_CONFIG.equals(action)) {
                     final Bundle extras = intent.getExtras();
                     sWorkerHandler.post(() -> {
-                        handleUpdateConfig(appCtx, extras);
-                        handleQueryCards(appCtx, cl);
+                        boolean ok = handleUpdateConfig(appCtx, extras);
+                        handleQueryCards(appCtx, cl, nonce, ok);
                     });
                 } else if (ACTION_CLEAR_LOGS.equals(action)) {
                     sWorkerHandler.post(() -> {
                         clearEventLogs(appCtx);
-                        handleQueryCards(appCtx, cl);
+                        handleQueryCards(appCtx, cl, nonce, false);
                     });
                 } else if (ACTION_MANUAL_TOGGLE.equals(action)) {
                     acquireTsmWakeLock(appCtx, 3000L);
@@ -311,21 +396,26 @@ public class MainHook implements IXposedHookLoadPackage {
                         String msg = performToggle(appCtx, cl, true, "manual");
                         Intent resp = new Intent(ACTION_TOGGLE_RESULT);
                         resp.setPackage(PKG_SELF);
+                        if (!TextUtils.isEmpty(nonce)) {
+                            resp.putExtra(EXTRA_QUERY_NONCE, nonce);
+                        }
                         resp.putExtra("message", msg);
                         appCtx.sendBroadcast(resp);
-                        sWorkerHandler.postDelayed(() -> handleQueryCards(appCtx, cl), 800);
+                        sWorkerHandler.postDelayed(() -> handleQueryCards(appCtx, cl, nonce, false), 800);
                     });
                 }
             }
         };
 
         if (Build.VERSION.SDK_INT >= 33) {
-            appCtx.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED);
+            appCtx.registerReceiver(rfReceiver, rfFilter, Context.RECEIVER_EXPORTED);
+            appCtx.registerReceiver(ctrlReceiver, ctrlFilter, PERM_CONTROL, null, Context.RECEIVER_EXPORTED);
         } else {
-            appCtx.registerReceiver(receiver, filter);
+            appCtx.registerReceiver(rfReceiver, rfFilter);
+            appCtx.registerReceiver(ctrlReceiver, ctrlFilter, PERM_CONTROL, null);
         }
-        appendEventLog(appCtx, "INIT", "receiver_registered v4 (multi-door-ring)");
-        Log.i(TAG, "[TSM] BroadcastReceiver registered in main process (v4)");
+        sWorkerHandler.post(() -> appendEventLog(appCtx, "INIT", "receiver_registered v4.1 (perm+coldretry)"));
+        Log.i(TAG, "[TSM] BroadcastReceivers registered in main process (v4.1)");
     }
 
     private static SharedPreferences getPrefs(Context ctx) {
@@ -339,9 +429,9 @@ public class MainHook implements IXposedHookLoadPackage {
                 prefs.getString(KEY_AID_B, ""));
     }
 
-    private static void handleUpdateConfig(Context ctx, Bundle extras) {
+    private static boolean handleUpdateConfig(Context ctx, Bundle extras) {
         if (extras == null) {
-            return;
+            return false;
         }
         SharedPreferences.Editor ed = getPrefs(ctx).edit();
         if (extras.containsKey(KEY_ENABLED)) ed.putBoolean(KEY_ENABLED, extras.getBoolean(KEY_ENABLED, true));
@@ -351,14 +441,16 @@ public class MainHook implements IXposedHookLoadPackage {
                     ? CardRingRouter.serializeRing(list)
                     : CardRingRouter.serializeRing(CardRingRouter.parseRing(extras.getString(KEY_RING_AIDS, ""), "", ""));
             ed.putString(KEY_RING_AIDS, csv);
+            ed.putBoolean(KEY_RING_CONFIGURED, true);
         } else if (extras.containsKey(KEY_AID_A) || extras.containsKey(KEY_AID_B)) {
             List<String> legacy = CardRingRouter.parseRing("", extras.getString(KEY_AID_A, ""), extras.getString(KEY_AID_B, ""));
             ed.putString(KEY_RING_AIDS, CardRingRouter.serializeRing(legacy));
+            ed.putBoolean(KEY_RING_CONFIGURED, true);
         }
         if (extras.containsKey(KEY_SETTLE_MS)) ed.putInt(KEY_SETTLE_MS, extras.getInt(KEY_SETTLE_MS, DEFAULT_SETTLE_MS));
         if (extras.containsKey(KEY_COOLDOWN_MS)) ed.putInt(KEY_COOLDOWN_MS, extras.getInt(KEY_COOLDOWN_MS, DEFAULT_COOLDOWN_MS));
         if (extras.containsKey(KEY_VIBRATE)) ed.putBoolean(KEY_VIBRATE, extras.getBoolean(KEY_VIBRATE, true));
-        ed.commit();
+        boolean ok = ed.commit();
 
         SharedPreferences p = getPrefs(ctx);
         List<String> ring = loadConfiguredRing(p);
@@ -368,9 +460,11 @@ public class MainHook implements IXposedHookLoadPackage {
                 + " cooldown=" + p.getInt(KEY_COOLDOWN_MS, DEFAULT_COOLDOWN_MS);
         appendEventLog(ctx, "CFG", detail);
         Log.i(TAG, "[TSM] config updated: " + detail);
+        return ok;
     }
 
-    private static void scheduleAutoToggle(final Context ctx, final ClassLoader cl, final long durationMs, final long ipcDelayMs) {
+    /** 仅在 sWorkerHandler 单线程调用，彻底消除 sPendingToggle 跨线程竞态与主线程文件 I/O。 */
+    private static void scheduleAutoToggleOnWorker(final Context ctx, final ClassLoader cl, final long durationMs, final long ipcDelayMs) {
         SharedPreferences prefs = getPrefs(ctx);
         if (!prefs.getBoolean(KEY_ENABLED, true)) {
             appendEventLog(ctx, "SKIP", "disabled");
@@ -393,9 +487,10 @@ public class MainHook implements IXposedHookLoadPackage {
 
         if (sPendingToggle != null) {
             sWorkerHandler.removeCallbacks(sPendingToggle);
+            sPendingToggle = null;
         }
         final String rfMeta = "dur=" + durationMs + "ms ipc=" + ipcDelayMs + "ms screen=" + isInteractive(ctx) + " settle=" + settleMs + "ms";
-        sPendingToggle = () -> {
+        Runnable task = () -> {
             sPendingToggle = null;
             if (sInRfField) {
                 appendEventLog(ctx, "SKIP", "rf_active_again " + rfMeta);
@@ -403,10 +498,11 @@ public class MainHook implements IXposedHookLoadPackage {
             }
             performToggle(ctx, cl, false, rfMeta);
         };
+        sPendingToggle = task;
         if (settleMs == 0) {
-            sWorkerHandler.post(sPendingToggle);
+            sWorkerHandler.post(task);
         } else {
-            sWorkerHandler.postDelayed(sPendingToggle, settleMs);
+            sWorkerHandler.postDelayed(task, settleMs);
         }
     }
 
@@ -452,11 +548,22 @@ public class MainHook implements IXposedHookLoadPackage {
                 return "目标门禁卡不可用: " + shortAid(targetAid);
             }
 
-            String targetName = safeCardName(targetCard, targetAid);
-            if (!TextUtils.isEmpty(defaultAid) && !defaultAid.contains("none")) {
-                saveDefaultRfCard(ctx, cl, targetCard);
+            // 激活前最后一次复检 RF 场，避免在读取卡表期间重新靠近读卡器仍被切卡
+            if (!forceManual && sInRfField) {
+                appendEventLog(ctx, "SKIP", "rf_reentered_before_activate " + reason);
+                return "读卡器仍在场，跳过切换";
             }
+
+            String targetName = safeCardName(targetCard, targetAid);
+            // 先调用 DaemonService 激活，成功后再持久化默认卡，避免激活异常留下不一致默认卡状态
             activateCardViaDaemon(ctx, cl, targetCard);
+            if (!TextUtils.isEmpty(defaultAid) && !defaultAid.contains("none")) {
+                try {
+                    saveDefaultRfCard(ctx, cl, targetCard);
+                } catch (Throwable saveErr) {
+                    Log.w(TAG, "[TSM] saveDefaultRfCard failed after activate: " + saveErr.getMessage());
+                }
+            }
 
             sLastSourceAid = curAid;
             sLastTargetAid = targetAid;
@@ -477,7 +584,7 @@ public class MainHook implements IXposedHookLoadPackage {
         }
     }
 
-    private static void handleQueryCards(Context ctx, ClassLoader cl) {
+    private static void handleQueryCards(Context ctx, ClassLoader cl, String nonce, boolean saveAck) {
         try {
             Map<String, Object> doorCards = getDoorAccessCardMap(ctx, cl);
             ArrayList<String> aids = new ArrayList<>();
@@ -491,6 +598,11 @@ public class MainHook implements IXposedHookLoadPackage {
                     loadConfiguredRing(prefs), doorCards.keySet()));
             Intent resp = new Intent(ACTION_CARDS_RESULT);
             resp.setPackage(PKG_SELF);
+            if (!TextUtils.isEmpty(nonce)) {
+                resp.putExtra(EXTRA_QUERY_NONCE, nonce);
+            }
+            resp.putExtra(EXTRA_SAVE_ACK, saveAck);
+            resp.putExtra(KEY_RING_CONFIGURED, prefs.getBoolean(KEY_RING_CONFIGURED, !ring.isEmpty()));
             resp.putStringArrayListExtra("aids", aids);
             resp.putStringArrayListExtra("names", names);
             resp.putStringArrayListExtra(KEY_RING_AIDS, ring);
@@ -507,7 +619,6 @@ public class MainHook implements IXposedHookLoadPackage {
         }
     }
 
-    /** 严格仅读取门禁卡（MIFARE），并在字段级别再次排除任何非门禁卡类型。 */
     private static Map<String, Object> getDoorAccessCardMap(Context ctx, ClassLoader cl) throws Exception {
         Map<String, Object> map = new HashMap<>();
         List<?> cards = getMifareCards(ctx, cl);
@@ -560,7 +671,7 @@ public class MainHook implements IXposedHookLoadPackage {
                         }
                     }
                 }
-                String ts = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US).format(new Date());
+                String ts = sLogDateFmt.format(new Date());
                 lines.addLast(ts + " [" + event + "] " + detail);
                 StringBuilder sb = new StringBuilder();
                 for (String l : lines) sb.append(l).append('\n');
