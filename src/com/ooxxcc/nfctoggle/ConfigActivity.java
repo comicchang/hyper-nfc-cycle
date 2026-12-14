@@ -21,6 +21,13 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.ooxxcc.evaui.EvaTelemetryViews.AlertPlateView;
+import com.ooxxcc.evaui.EvaTelemetryViews.HexFieldView;
+import com.ooxxcc.evaui.EvaTelemetryViews.SectorTableView;
+import com.ooxxcc.evaui.EvaTelemetryViews.SegmentedMeterView;
+import com.ooxxcc.evaui.EvaTelemetryViews.SevenSegmentView;
+import com.ooxxcc.evaui.EvaUi;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,6 +53,10 @@ public class ConfigActivity extends Activity {
 
     private final Map<String, String> mAllDoorCards = new LinkedHashMap<>();
     private final List<String> mSelectedRing = new ArrayList<>();
+    private LinearLayout mTeleBox;
+    private String mActiveAidLatest = "";
+    private int mSettleMsLatest = MainHook.DEFAULT_SETTLE_MS;
+    private int mCooldownMsLatest = MainHook.DEFAULT_COOLDOWN_MS;
     private boolean mReceiverRegistered = false;
     private boolean mFormHydrated = false;
     private String mExpectedNonce = "";
@@ -134,7 +145,7 @@ public class ConfigActivity extends Activity {
         telemetryRow.addView(themeBtn, tlp);
 
         TextView restartPill = ui.chip("REBOOT", ui.accentSoft, ui.accent, ui.accent);
-        restartPill.setOnClickListener(v -> EvaUi.restartScopedApps(this, restartPill, null, () -> {
+        restartPill.setOnClickListener(v -> HyperUi.restartScopedApps(this, restartPill, null, () -> {
             if (mConnBadge != null) {
                 mConnBadge.postDelayed(this::queryCards, 1500L);
             }
@@ -197,6 +208,14 @@ public class ConfigActivity extends Activity {
         statusCard.addView(guide);
         page.addView(statusCard, lpMatchWrap(0, dp(4)));
 
+        // MAGI-03 卡槽矩阵与遥测面板
+        page.addView(ui.sectionHeader("卡槽矩阵与遥测", "MAGI-03.SLOT"));
+        LinearLayout teleCard = makeCard();
+        mTeleBox = new LinearLayout(this);
+        mTeleBox.setOrientation(LinearLayout.VERTICAL);
+        teleCard.addView(mTeleBox);
+        page.addView(teleCard, lpMatchWrap(0, dp(4)));
+
         // 分组：轮询开关
         page.addView(ui.sectionHeader("基础开关", "SWITCH"));
         LinearLayout swCard = ui.card();
@@ -255,7 +274,7 @@ public class ConfigActivity extends Activity {
         cfgCard.addView(opRow, lpMatchWrap(0, dp(8)));
 
         TextView restartScopeBtn = ui.secondaryButton("REBOOT // 重启 NFC + 小米智能卡");
-        restartScopeBtn.setOnClickListener(v -> EvaUi.restartScopedApps(this, restartScopeBtn, null, () -> {
+        restartScopeBtn.setOnClickListener(v -> HyperUi.restartScopedApps(this, restartScopeBtn, null, () -> {
             if (mConnBadge != null) {
                 mConnBadge.postDelayed(this::queryCards, 1500L);
             }
@@ -373,6 +392,11 @@ public class ConfigActivity extends Activity {
         mActiveCardView.setText(TextUtils.isEmpty(curName) ? "当前非门禁卡（不触发轮询）" : curName);
         mStatusSubView.setText("已读取 " + mAllDoorCards.size() + " 张门禁卡 · 已加入轮询 "
                 + mSelectedRing.size() + " 张 · " + (enabled ? "刷卡离场后按序循环" : "自动轮询已暂停"));
+
+        mActiveAidLatest = !TextUtils.isEmpty(curAid) ? curAid : "";
+        mSettleMsLatest = settleMs;
+        mCooldownMsLatest = cooldownMs;
+        refreshTelemetry();
     }
 
     private void renderDoorCardList() {
@@ -479,6 +503,100 @@ public class ConfigActivity extends Activity {
         if (name == null) return "";
         String tail = aid.length() > 8 ? aid.substring(aid.length() - 8) : aid;
         return name + " (.." + tail + ")";
+    }
+
+    private void refreshTelemetry() {
+        if (mTeleBox == null) return;
+        mTeleBox.removeAllViews();
+        int total = mAllDoorCards.size();
+        int ringSize = mSelectedRing.size();
+        int activeIdx = 0;
+        if (mActiveAidLatest != null && !mActiveAidLatest.isEmpty()) {
+            int i = mSelectedRing.indexOf(mActiveAidLatest);
+            if (i >= 0) activeIdx = i + 1;
+        }
+
+        LinearLayout slotRow = new LinearLayout(this);
+        slotRow.setOrientation(LinearLayout.HORIZONTAL);
+        slotRow.setGravity(Gravity.CENTER_VERTICAL);
+        slotRow.setPadding(0, dp(8), 0, dp(4));
+        slotRow.addView(ui.mono("ACTIVE SLOT // 当前槽位", 9.5f, ui.muted, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        SevenSegmentView segCur = ui.sevenSegment(2, activeIdx < 10 ? String.valueOf(activeIdx) : "99");
+        segCur.setColor(ui.green);
+        slotRow.addView(segCur, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        mTeleBox.addView(slotRow);
+        mTeleBox.addView(ui.mono("SLOTS " + ringSize + "/" + total + " IN RING // 轮询队列", 9.5f, ui.accent, true),
+                lpMatchWrap(0, dp(6)));
+
+        if (total > 0) {
+            int cols = 2;
+            int rows = (total + 1) / 2;
+            final HexFieldView hex = ui.hexField(cols, rows);
+            final List<String> display = new ArrayList<>(mSelectedRing);
+            for (String aid : mAllDoorCards.keySet()) {
+                if (!display.contains(aid)) display.add(aid);
+            }
+            for (int i = 0; i < display.size(); i++) {
+                String aid = display.get(i);
+                String name = mAllDoorCards.get(aid);
+                String label = (name != null && !name.isEmpty()) ? name : aid;
+                if (label.length() > 5) label = label.substring(0, 5);
+                int st = HexFieldView.STATE_OFF;
+                if (aid.equals(mActiveAidLatest)) {
+                    st = HexFieldView.STATE_NOMINAL;
+                    hex.setSelected(i);
+                } else if (mSelectedRing.contains(aid)) {
+                    st = HexFieldView.STATE_DIM;
+                }
+                hex.setCellLabel(i, label);
+                hex.setCellState(i, st);
+            }
+            hex.setOnCellTap(idx -> {
+                if (idx < 0 || idx >= display.size()) return;
+                String aid = display.get(idx);
+                if (aid.equals(mActiveAidLatest)) {
+                    sendTsmControl(MainHook.ACTION_MANUAL_TOGGLE, null);
+                    Toast.makeText(this, "已请求切换下一张卡", Toast.LENGTH_SHORT).show();
+                } else {
+                    if (mSelectedRing.contains(aid)) {
+                        mSelectedRing.remove(aid);
+                    } else {
+                        mSelectedRing.add(aid);
+                    }
+                    renderDoorCardList();
+                    refreshTelemetry();
+                }
+            });
+            mTeleBox.addView(hex, lpMatchWrap(0, dp(8)));
+        } else {
+            mTeleBox.addView(makeText("未读取到门禁卡，六角矩阵待命", 11, ui.muted, false), lpMatchWrap(0, dp(8)));
+        }
+
+        mTeleBox.addView(ui.mono("POLL COOLDOWN // 冷却刻度", 9.5f, ui.muted, true), lpMatchWrap(0, dp(4)));
+        SegmentedMeterView coolMeter = ui.segmentedMeter(
+                10, Math.min(1f, mCooldownMsLatest / 2000f), "COOLDOWN " + mCooldownMsLatest + "ms");
+        mTeleBox.addView(coolMeter, lpMatchWrap(0, dp(8)));
+        SegmentedMeterView settleMeter = ui.segmentedMeter(
+                8, Math.min(1f, mSettleMsLatest / 400f), "SETTLE " + mSettleMsLatest + "ms");
+        mTeleBox.addView(settleMeter, lpMatchWrap(0, dp(8)));
+
+        SectorTableView table = ui.sectorTable("CARD", "AID", "STATE");
+        List<String> order = new ArrayList<>(mSelectedRing);
+        for (String aid : mAllDoorCards.keySet()) {
+            if (!order.contains(aid)) order.add(aid);
+        }
+        for (String aid : order) {
+            String name = mAllDoorCards.get(aid);
+            String tail = aid.length() > 6 ? aid.substring(aid.length() - 6) : aid;
+            int color = aid.equals(mActiveAidLatest)
+                    ? ui.green : mSelectedRing.contains(aid) ? ui.yellow : ui.muted;
+            String state = aid.equals(mActiveAidLatest)
+                    ? "ACTIVE" : mSelectedRing.contains(aid) ? "RING" : "IDLE";
+            table.addRow(color, (name != null) ? name : aid, ".." + tail, state);
+        }
+        mTeleBox.addView(table, lpMatchWrap(0, dp(8)));
     }
 
     private void saveConfig() {
