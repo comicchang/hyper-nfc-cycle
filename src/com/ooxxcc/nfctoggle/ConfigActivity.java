@@ -5,18 +5,15 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.view.Window;
-import android.view.WindowManager;
+import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -35,7 +32,7 @@ import java.util.UUID;
  */
 public class ConfigActivity extends Activity {
 
-    private HyperUi ui;
+    private EvaUi ui;
     private TextView mConnBadge;
     private TextView mActiveCardView;
     private TextView mStatusSubView;
@@ -75,7 +72,7 @@ public class ConfigActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        ui = HyperUi.of(this);
+        ui = EvaUi.of(this);
         ui.applyWindow(this);
         buildUi();
     }
@@ -107,85 +104,122 @@ public class ConfigActivity extends Activity {
     }
 
     private void buildUi() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackgroundColor(ui.bg);
+        outer.setFitsSystemWindows(true);
+        outer.addView(ui.hazardBar(5));
+
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(ui.bg);
-        page.setPadding(dp(16), dp(20), dp(16), dp(28));
+        page.setPadding(dp(14), dp(12), dp(14), dp(28));
+        ui.resetSectionCounter();
 
-        // HyperOS 大标题 + 主题切换 + 状态胶囊
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout titleBox = new LinearLayout(this);
-        titleBox.setOrientation(LinearLayout.VERTICAL);
-        titleBox.addView(makeText("NFC 门禁轮询", 26, ui.text, true));
-        TextView sub = makeText("仅限门禁卡 · 支持 2 张及以上按序自动循环", 12, ui.muted, false);
-        sub.setPadding(0, dp(3), 0, 0);
-        titleBox.addView(sub);
-        header.addView(titleBox, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        // MAGI 顶部遥测行
+        LinearLayout telemetryRow = new LinearLayout(this);
+        telemetryRow.setOrientation(LinearLayout.HORIZONTAL);
+        telemetryRow.setGravity(Gravity.CENTER_VERTICAL);
+        telemetryRow.addView(ui.mono("MAGI-03 // NFC.CYCLE", 10f, ui.accent, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView themeBtn = ui.pill("主题：" + HyperUi.themeModeLabel(this), ui.surface, ui.text);
+        TextView themeBtn = ui.chip(EvaUi.themeModeLabel(this), ui.surface, ui.text, ui.borderBright);
         themeBtn.setOnClickListener(v -> {
-            HyperUi.cycleThemeMode(this);
+            EvaUi.cycleThemeMode(this);
             recreate();
         });
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tlp.rightMargin = dp(6);
-        header.addView(themeBtn, tlp);
+        telemetryRow.addView(themeBtn, tlp);
 
-        TextView restartPill = ui.pill("重启", ui.accentSoft, ui.accent);
-        restartPill.setOnClickListener(v -> HyperUi.restartScopedApps(this, restartPill, null, () -> {
+        TextView restartPill = ui.chip("REBOOT", ui.accentSoft, ui.accent, ui.accent);
+        restartPill.setOnClickListener(v -> EvaUi.restartScopedApps(this, restartPill, null, () -> {
             if (mConnBadge != null) {
                 mConnBadge.postDelayed(this::queryCards, 1500L);
             }
         }));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.rightMargin = dp(6);
-        header.addView(restartPill, rlp);
+        telemetryRow.addView(restartPill, rlp);
 
-        mConnBadge = ui.pill("连接中", ui.surface, ui.muted);
-        header.addView(mConnBadge);
-        page.addView(header, lpMatchWrap(0, dp(12)));
+        mConnBadge = ui.chip("○ SYNCING", ui.surface, ui.muted, ui.border);
+        telemetryRow.addView(mConnBadge);
+        page.addView(telemetryRow, lpMatchWrap(0, dp(10)));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        View rail = new View(this);
+        rail.setBackgroundColor(ui.accent);
+        LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(dp(3), dp(36));
+        railLp.rightMargin = dp(10);
+        header.addView(rail, railLp);
+
+        LinearLayout titleBox = new LinearLayout(this);
+        titleBox.setOrientation(LinearLayout.VERTICAL);
+        TextView titleTv = makeText("NFC.CYCLE", 23, ui.text, true);
+        if (Build.VERSION.SDK_INT >= 21) titleTv.setLetterSpacing(0.08f);
+        titleBox.addView(titleTv);
+        TextView sub = ui.mono("NERV ACCESS RING // 仅限门禁卡 · 支持多卡按序自动循环", 10f, ui.muted, false);
+        sub.setPadding(0, dp(2), 0, 0);
+        titleBox.addView(sub);
+        header.addView(titleBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        page.addView(header, lpMatchWrap(0, dp(10)));
+
+        LinearLayout ruleBar = new LinearLayout(this);
+        ruleBar.setOrientation(LinearLayout.HORIZONTAL);
+        View ruleA = new View(this);
+        ruleA.setBackgroundColor(ui.accent);
+        ruleBar.addView(ruleA, new LinearLayout.LayoutParams(dp(56), dp(2)));
+        View ruleB = new View(this);
+        ruleB.setBackgroundColor(ui.border);
+        LinearLayout.LayoutParams rblp = new LinearLayout.LayoutParams(0, Math.max(1, dp(1)), 1f);
+        rblp.gravity = Gravity.BOTTOM;
+        ruleBar.addView(ruleB, rblp);
+        page.addView(ruleBar, lpMatchWrap(0, dp(10)));
 
         // 当前状态 + 3 步引导
-        LinearLayout statusCard = makeCard();
-        mActiveCardView = makeText("正在读取小米智能卡门禁列表…", 17, ui.text, true);
-        statusCard.addView(mActiveCardView, lpMatchWrap(0, dp(4)));
-        mStatusSubView = makeText("请确认已在 Vector 勾选「NFC 服务」和「小米智能卡」作用域", 12, ui.muted, false);
+        LinearLayout statusCard = ui.card(ui.accent);
+        statusCard.setPadding(dp(14), dp(12), dp(12), dp(12));
+        statusCard.addView(ui.mono("ACTIVE CARD // CURRENT SLOT", 9.5f, ui.accent, true));
+        mActiveCardView = makeText("正在读取小米智能卡门禁列表…", 16, ui.text, true);
+        mActiveCardView.setPadding(0, dp(4), 0, dp(4));
+        statusCard.addView(mActiveCardView);
+        mStatusSubView = makeText("请确认已在 Vector 勾选「NFC 服务」和「小米智能卡」作用域", 11.5f, ui.muted, false);
         statusCard.addView(mStatusSubView, lpMatchWrap(0, dp(8)));
         TextView guide = makeText(
                 "3 步上手：1. Vector 勾选 NFC 服务 + 小米智能卡并重启  2. 点选 2 张以上门禁卡并用 ↑/↓ 排顺序  3. 保存后刷卡离场自动切下一张。",
                 11, ui.muted, false);
         guide.setPadding(dp(10), dp(8), dp(10), dp(8));
-        guide.setBackground(rounded(ui.surface, 0, 10));
+        guide.setBackground(ui.chamfer(ui.surface, ui.border, 4));
         statusCard.addView(guide);
         page.addView(statusCard, lpMatchWrap(0, dp(4)));
 
         // 分组：轮询开关
-        page.addView(ui.sectionHeader("基础开关"));
+        page.addView(ui.sectionHeader("基础开关", "SWITCH"));
         LinearLayout swCard = ui.card();
         mEnableSwitch = new Switch(this);
         mEnableSwitch.setChecked(true);
-        swCard.addView(ui.switchRow("⟳", ui.accent,
+        swCard.addView(ui.switchRow("CYC", ui.accent,
                 "启用刷卡后自动轮询",
                 "仅当当前激活卡在下方门禁队列中时才切向下一张", mEnableSwitch));
         swCard.addView(ui.divider());
 
         mVibrateSwitch = new Switch(this);
         mVibrateSwitch.setChecked(true);
-        swCard.addView(ui.switchRow("📳", ui.green,
+        swCard.addView(ui.switchRow("VIB", ui.green,
                 "切换完成轻震提示",
                 "息屏刷完也能靠手感确认已经切好", mVibrateSwitch));
         page.addView(swCard, lpMatchWrap(0, dp(4)));
 
         // 分组：门禁轮询队列
-        page.addView(ui.sectionHeader("门禁轮询队列（仅门禁卡）"));
+        page.addView(ui.sectionHeader("门禁轮询队列", "DOOR.RING"));
         LinearLayout cfgCard = makeCard();
-        mRingPreview = makeText("当前轮询顺序：请至少点选 2 张门禁卡", 12, ui.accent, true);
-        mRingPreview.setPadding(dp(12), dp(9), dp(12), dp(9));
-        mRingPreview.setBackground(rounded(ui.accentSoft, 0, 12));
+        mRingPreview = ui.mono("RING // 请至少点选 2 张门禁卡", 11.5f, ui.accent, true);
+        mRingPreview.setPadding(dp(10), dp(8), dp(10), dp(8));
+        mRingPreview.setBackground(ui.chamfer(ui.accentSoft, ui.accent, 4));
         cfgCard.addView(mRingPreview, lpMatchWrap(0, dp(10)));
 
         mCardListBox = new LinearLayout(this);
@@ -198,30 +232,30 @@ public class ConfigActivity extends Activity {
         mCooldownInput = addNumField(timeRow, "防抖冷却 (ms，默认 900)", String.valueOf(MainHook.DEFAULT_COOLDOWN_MS), false);
         cfgCard.addView(timeRow, lpMatchWrap(0, dp(14)));
 
-        TextView saveBtn = ui.primaryButton("保存并立即生效");
+        TextView saveBtn = ui.primaryButton("COMMIT // 保存并立即生效");
         saveBtn.setOnClickListener(v -> saveConfig());
         cfgCard.addView(saveBtn, lpMatchWrap(0, dp(8)));
 
         LinearLayout opRow = new LinearLayout(this);
         opRow.setOrientation(LinearLayout.HORIZONTAL);
-        TextView testBtn = ui.secondaryButton("手动切下一张测试");
+        TextView testBtn = ui.secondaryButton("STEP NEXT // 测试");
         testBtn.setOnClickListener(v -> sendTsmControl(MainHook.ACTION_MANUAL_TOGGLE, null));
-        LinearLayout.LayoutParams op1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        op1.rightMargin = dp(8);
+        LinearLayout.LayoutParams op1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        op1.rightMargin = dp(6);
         opRow.addView(testBtn, op1);
 
-        TextView refreshBtn = ui.secondaryButton("刷新门禁卡与日志");
+        TextView refreshBtn = ui.secondaryButton("SYNC // 刷新列表");
         refreshBtn.setOnClickListener(v -> {
             mFormHydrated = false;
             queryCards();
         });
-        LinearLayout.LayoutParams op2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        op2.leftMargin = dp(8);
+        LinearLayout.LayoutParams op2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        op2.leftMargin = dp(6);
         opRow.addView(refreshBtn, op2);
         cfgCard.addView(opRow, lpMatchWrap(0, dp(8)));
 
-        TextView restartScopeBtn = ui.secondaryButton("重启作用域应用（NFC + 小米智能卡）");
-        restartScopeBtn.setOnClickListener(v -> HyperUi.restartScopedApps(this, restartScopeBtn, null, () -> {
+        TextView restartScopeBtn = ui.secondaryButton("REBOOT // 重启 NFC + 小米智能卡");
+        restartScopeBtn.setOnClickListener(v -> EvaUi.restartScopedApps(this, restartScopeBtn, null, () -> {
             if (mConnBadge != null) {
                 mConnBadge.postDelayed(this::queryCards, 1500L);
             }
@@ -233,26 +267,29 @@ public class ConfigActivity extends Activity {
         LinearLayout logSecRow = new LinearLayout(this);
         logSecRow.setOrientation(LinearLayout.HORIZONTAL);
         logSecRow.setGravity(Gravity.CENTER_VERTICAL);
-        logSecRow.addView(ui.sectionHeader("最近刷卡与轮询日志"),
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView clearBtn = makeText("清空", 12, ui.accent, true);
-        clearBtn.setPadding(dp(12), dp(10), dp(12), dp(4));
+        logSecRow.addView(ui.sectionHeader("刷卡与轮询日志", "TRACE.LOG"),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView clearBtn = ui.chip("CLEAR", ui.redSoft, ui.red, ui.red);
         clearBtn.setOnClickListener(v -> sendTsmControl(MainHook.ACTION_CLEAR_LOGS, null));
-        logSecRow.addView(clearBtn);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.leftMargin = dp(8);
+        clp.topMargin = dp(8);
+        logSecRow.addView(clearBtn, clp);
         page.addView(logSecRow);
 
         LinearLayout logCard = makeCard();
-        mLogView = makeText("(等待读取…)", 11, ui.text, false);
-        mLogView.setTypeface(Typeface.MONOSPACE);
-        mLogView.setPadding(dp(12), dp(10), dp(12), dp(10));
-        mLogView.setBackground(rounded(ui.surface, 0, 12));
+        mLogView = ui.mono("// 等待读取…", 10.5f, ui.muted, false);
+        mLogView.setPadding(dp(10), dp(10), dp(10), dp(10));
+        mLogView.setBackground(ui.chamfer(ui.surface, ui.border, 4));
         logCard.addView(mLogView);
         page.addView(logCard);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(ui.bg);
         scroll.addView(page);
-        setContentView(scroll);
+        outer.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(outer);
     }
 
     private String sendTsmControl(String action, Bundle extras) {
@@ -330,9 +367,9 @@ public class ConfigActivity extends Activity {
 
         String curAid = !TextUtils.isEmpty(activeAid) ? activeAid : defaultAid;
         String curName = formatCardTitle(curAid);
-        mConnBadge.setText(enabled ? "已开启" : "已暂停");
-        mConnBadge.setTextColor(Color.WHITE);
-        mConnBadge.setBackground(rounded(enabled ? ui.green : ui.muted, 0, 999));
+        mConnBadge.setText(enabled ? "● ONLINE" : "○ PAUSED");
+        mConnBadge.setTextColor(enabled ? ui.green : ui.muted);
+        mConnBadge.setBackground(ui.chamfer(enabled ? ui.greenSoft : ui.surface, enabled ? ui.green : ui.border, 4));
         mActiveCardView.setText(TextUtils.isEmpty(curName) ? "当前非门禁卡（不触发轮询）" : curName);
         mStatusSubView.setText("已读取 " + mAllDoorCards.size() + " 张门禁卡 · 已加入轮询 "
                 + mSelectedRing.size() + " 张 · " + (enabled ? "刷卡离场后按序循环" : "自动轮询已暂停"));
@@ -377,12 +414,12 @@ public class ConfigActivity extends Activity {
             row.setPadding(dp(12), dp(10), dp(10), dp(10));
             row.setBackground(rounded(selected ? ui.accentSoft : ui.surface, selected ? ui.accent : 0, 12));
 
-            TextView badge = makeText(selected ? ("#" + (selIdx + 1)) : "+", 12,
-                    selected ? Color.WHITE : ui.muted, true);
+            TextView badge = ui.mono(selected ? ("#" + (selIdx + 1)) : "+", 11.5f,
+                    selected ? ui.textOnAccent : ui.muted, true);
             badge.setGravity(Gravity.CENTER);
             badge.setMinWidth(dp(30));
             badge.setPadding(dp(6), dp(4), dp(6), dp(4));
-            badge.setBackground(rounded(selected ? ui.accent : ui.card, 0, 8));
+            badge.setBackground(ui.chamfer(selected ? ui.accent : ui.card, selected ? ui.accent : ui.border, 3));
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             blp.rightMargin = dp(10);
@@ -502,7 +539,7 @@ public class ConfigActivity extends Activity {
         return ui.text(text, sp, color, bold);
     }
 
-    private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
+    private Drawable rounded(int fill, int stroke, int radiusDp) {
         return ui.rounded(fill, stroke, radiusDp);
     }
 
