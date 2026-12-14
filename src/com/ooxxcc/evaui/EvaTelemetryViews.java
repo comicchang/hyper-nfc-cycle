@@ -213,10 +213,10 @@ public final class EvaTelemetryViews {
                         canvas.drawPath(hex, stroke);
                     }
                     if (idx == mSelected && mSelected >= 0) {
-                        fill.setColor(EvaPalette.withAlpha(ui.p.borderBright, 130));
+                        fill.setColor(EvaPalette.withAlpha(ui.p.accent, 70));
                         canvas.drawPath(hex, fill);
-                        stroke.setColor(ui.p.borderBright);
-                        stroke.setStrokeWidth(Math.max(2f, ui.dpf(1.6f)));
+                        stroke.setColor(ui.p.accent);
+                        stroke.setStrokeWidth(Math.max(2f, ui.dpf(1.8f)));
                         canvas.drawPath(hex, stroke);
                         stroke.setStrokeWidth(Math.max(1f, ui.dpf(1f)));
                     }
@@ -251,7 +251,7 @@ public final class EvaTelemetryViews {
         private String mValue = "00";
         private int mDigits = 2;
         private int mColor = 0;
-        private float mSkew = 3.5f;
+        private float mSkew = 5f;
         private float mThickness = 8f;
 
         public SevenSegmentView(EvaUi ui) {
@@ -713,13 +713,13 @@ public final class EvaTelemetryViews {
             }
 
             // 中央共识徽标
-            float badgeR = Math.min(nodeW * 0.30f, ui.dp(16));
+            float badgeR = Math.min(nodeW * 0.34f, ui.dp(18));
             nodeFill.setColor(ui.p.accentSoft);
             nodeStroke.setColor(ui.p.borderBright);
-            Path badge = EvaDrawables.buildChamferPath(cx - badgeR, cy - badgeR, cx + badgeR, cy + badgeR, ui.dpf(4f));
+            Path badge = EvaDrawables.buildChamferPath(cx - badgeR, cy - badgeR, cx + badgeR, cy + badgeR, ui.dpf(5f));
             canvas.drawPath(badge, nodeFill);
             canvas.drawPath(badge, nodeStroke);
-            textPaint.setTextSize(ui.dpf(8f));
+            textPaint.setTextSize(ui.dpf(9f));
             textPaint.setColor(ui.p.textOnAccent);
             String tag = mConsensus.isEmpty() ? "VOTE" : mConsensus;
             canvas.drawText(tag, cx, cy + textPaint.getTextSize() * 0.36f, textPaint);
@@ -728,15 +728,24 @@ public final class EvaTelemetryViews {
                 float nx = pos[i][0];
                 float ny = pos[i][1];
                 int color = stateColor(mState[i]);
-                nodeFill.setColor(mState[i] == STATE_ONLINE ? EvaPalette.withAlpha(color, 40) : ui.p.surface);
+                nodeFill.setColor(mState[i] == STATE_ONLINE ? EvaPalette.withAlpha(color, 52) : ui.p.surface);
                 nodeStroke.setColor(color);
+                nodeStroke.setStrokeWidth(Math.max(1.6f, ui.dpf(1.6f)));
                 Path np = EvaDrawables.buildChamferPath(nx, ny, nx + nodeW, ny + nodeH, ui.dpf(6f));
                 canvas.drawPath(np, nodeFill);
                 canvas.drawPath(np, nodeStroke);
                 String label = mLabel[i] != null ? mLabel[i] : ("MAGI-" + (i + 1));
-                textPaint.setTextSize(ui.dpf(10f));
+                textPaint.setTextSize(ui.dpf(10.5f));
                 textPaint.setColor(mState[i] == STATE_OFFLINE ? ui.p.muted : ui.p.text);
-                canvas.drawText(label, nx + nodeW / 2f, ny + nodeH / 2f + textPaint.getTextSize() * 0.36f, textPaint);
+                canvas.drawText(label, nx + nodeW / 2f, ny + nodeH / 2f + textPaint.getTextSize() * 0.4f, textPaint);
+                // 状态缩写角标（ON / DE / OF）
+                String brief = mState[i] == STATE_ONLINE ? "ON"
+                        : mState[i] == STATE_DEGRADED ? "DE" : "OF";
+                textPaint.setTextSize(ui.dpf(7.5f));
+                textPaint.setTextAlign(Paint.Align.LEFT);
+                textPaint.setColor(color);
+                canvas.drawText(brief, nx + ui.dpf(4f), ny + ui.dpf(7.5f), textPaint);
+                textPaint.setTextAlign(Paint.Align.CENTER);
             }
         }
     }
@@ -945,6 +954,7 @@ public final class EvaTelemetryViews {
                 int ledColor = mRowColors.get(i);
                 LinearLayout row = new LinearLayout(ui.ctx);
                 row.setOrientation(HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
                 View ledV = new View(ui.ctx);
                 if (ledColor != 0) {
                     ledV.setBackground(new SquareLed(ledColor, ui.dp(4)));
@@ -960,6 +970,12 @@ public final class EvaTelemetryViews {
                     row.addView(tv, colLp());
                 }
                 addView(row);
+                if (i < mRowCells.size() - 1) {
+                    View sep = new View(ui.ctx);
+                    sep.setBackgroundColor(ui.p.divider);
+                    addView(sep, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ui.dp(1))));
+                }
             }
         }
 
@@ -1071,7 +1087,7 @@ public final class EvaTelemetryViews {
             float fs = textPaint.getTextSize();
             float lh = fs * 1.45f;
             float h = getHeight();
-            gridPaint.setColor(ui.p.gridLine);
+            gridPaint.setColor(EvaPalette.withAlpha(ui.p.gridLine, 110));
             for (float gy = lh; gy < h; gy += lh) {
                 canvas.drawLine(0f, gy, getWidth(), gy, gridPaint);
             }
@@ -1108,7 +1124,7 @@ public final class EvaTelemetryViews {
             head.setGravity(Gravity.CENTER_VERTICAL);
             head.setPadding(0, ui.dp(5), 0, ui.dp(3));
             head.addView(ui.text(title, 12.5f, ui.p.text, true));
-            mReadout = ui.mono("", 11f, ui.p.green, true);
+            mReadout = ui.mono("", 11f, ui.p.accent, true);
             mReadout.setPadding(ui.dp(6), 0, 0, 0);
             head.addView(mReadout);
             addView(head);
