@@ -9,14 +9,14 @@ import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 
 /**
- * Evangelion / NERV 矢量几何 Drawable 集合（零图片资源依赖，任意 DPI 保持锐利 1px 战术线框）。
+ * Evangelion / NERV 矢量几何 Drawable 集合（对齐 ff.bio/ui/evangelion：Flat, saturated, thick, boxed）：
  *
  * <ul>
- *   <li>{@link ChamferDrawable}: 45° 切角多边形 + 可选四角准星角标（┌ ┐ └ ┘）+ 左侧状态色条；</li>
- *   <li>{@link TacticalGridDrawable}: 切角面板 + 内部示波器坐标网格暗纹；</li>
- *   <li>{@link SizedChamferDrawable}: 带固有宽高的切角块（用于硬边机械拨动开关）；</li>
- *   <li>{@link HazardStripeDrawable}: 45° 倾斜警示条纹；</li>
- *   <li>{@link ChevronTapeDrawable}: >>> 方向箭头紧急隔离带（用于 AlertPlateView）。</li>
+ *   <li>{@link ChamferDrawable}: 纯直角粗框（cutPx=0）或可选切角面板 + 左侧状态竖条；</li>
+ *   <li>{@link TacticalGridDrawable}: 直角面板 + 内部坐标网格暗纹；</li>
+ *   <li>{@link SizedChamferDrawable}: 带固有宽高的直角块（用于原版方框开关）；</li>
+ *   <li>{@link HazardStripeDrawable}: 62° 陡斜 NERV 警戒条纹（#eaa626 / #47190d + 上下橙框线）；</li>
+ *   <li>{@link ChevronTapeDrawable}: >>> 方向箭头紧急隔离带。</li>
  * </ul>
  */
 public final class EvaDrawables {
@@ -44,21 +44,17 @@ public final class EvaDrawables {
 
     static void drawReticleBrackets(Canvas canvas, Paint paint, float l, float t, float r, float b, float len) {
         if (len <= 1f) return;
-        // 左上 ┌
         canvas.drawLine(l, t, l + len, t, paint);
         canvas.drawLine(l, t, l, t + len, paint);
-        // 右上 ┐
         canvas.drawLine(r - len, t, r, t, paint);
         canvas.drawLine(r, t, r, t + len, paint);
-        // 左下 └
         canvas.drawLine(l, b - len, l, b, paint);
         canvas.drawLine(l, b, l + len, b, paint);
-        // 右下 ┘
         canvas.drawLine(r - len, b, r, b, paint);
         canvas.drawLine(r, b - len, r, b, paint);
     }
 
-    /** 45° 切角面板 + 1px 战术线框 + 可选四角准星角标 + 左侧状态竖条。 */
+    /** 粗实线方框 / 可选切角面板（cutPx == 0 时为官方 0px 纯直角 boxed 风格）。 */
     public static class ChamferDrawable extends Drawable {
         final int fillColor;
         final int strokeColor;
@@ -97,6 +93,7 @@ public final class EvaDrawables {
             strokePaint.setStyle(Paint.Style.STROKE);
             strokePaint.setColor(strokeColor);
             strokePaint.setStrokeWidth(strokeWidth);
+            strokePaint.setStrokeJoin(Paint.Join.MITER);
 
             bracketPaint.setStyle(Paint.Style.STROKE);
             bracketPaint.setColor(bracketColor);
@@ -163,7 +160,7 @@ public final class EvaDrawables {
         }
     }
 
-    /** 带示波器暗纹坐标网格的切角控制台面板。 */
+    /** 带示波器暗纹坐标网格的直角控制台面板。 */
     public static final class TacticalGridDrawable extends ChamferDrawable {
         private final float gridStepPx;
         private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -219,14 +216,10 @@ public final class EvaDrawables {
             if (strokeColor != 0 && strokeWidth > 0f) {
                 canvas.drawPath(path, strokePaint);
             }
-            if (bracketColor != 0 && bracketLen > 1f) {
-                float len = Math.min(bracketLen, Math.min(r - l, bm - t) * 0.25f);
-                drawReticleBrackets(canvas, bracketPaint, l, t, r, bm, len);
-            }
         }
     }
 
-    /** 带固有宽高的切角 Drawable，用于机械拨动开关的轨道与方形滑块。 */
+    /** 带固有宽高的方框 Drawable（用于原版 0px 机械开关轨道与方块滑块）。 */
     public static final class SizedChamferDrawable extends ChamferDrawable {
         private final int intrinsicW;
         private final int intrinsicH;
@@ -249,7 +242,10 @@ public final class EvaDrawables {
         }
     }
 
-    /** 45° 倾斜警示条纹 Drawable。 */
+    /**
+     * 62° 陡斜 NERV 警戒条纹 Drawable（对齐 evangelion-hex-field.css 的 -62deg #eaa626 / #47190d），
+     * 带上下 1.5px 亮橙边界线。
+     */
     public static final class HazardStripeDrawable extends Drawable {
         private final int colorA;
         private final int colorB;
@@ -260,7 +256,7 @@ public final class EvaDrawables {
         public HazardStripeDrawable(int colorA, int colorB, float stripeWidth) {
             this.colorA = colorA;
             this.colorB = colorB;
-            this.stripeWidth = Math.max(4f, stripeWidth);
+            this.stripeWidth = Math.max(5f, stripeWidth);
             paintA.setColor(colorA);
             paintA.setStyle(Paint.Style.FILL);
             paintB.setColor(colorB);
@@ -276,17 +272,23 @@ public final class EvaDrawables {
             canvas.drawRect(b, paintB);
 
             float h = b.height();
+            // tan(28°) ≈ 0.532 -> 62° 陡斜条纹，比 45° 更紧凑锐利，还原原版警戒带节奏
+            float slant = h * 0.532f;
             float step = stripeWidth * 2f;
             Path stripe = new Path();
-            for (float x = b.left - h; x < b.right + h; x += step) {
+            for (float x = b.left - slant - step; x < b.right + slant + step; x += step) {
                 stripe.reset();
                 stripe.moveTo(x, b.bottom);
                 stripe.lineTo(x + stripeWidth, b.bottom);
-                stripe.lineTo(x + stripeWidth + h, b.top);
-                stripe.lineTo(x + h, b.top);
+                stripe.lineTo(x + stripeWidth + slant, b.top);
+                stripe.lineTo(x + slant, b.top);
                 stripe.close();
                 canvas.drawPath(stripe, paintA);
             }
+            // 上下细亮边界线
+            float edge = Math.max(1f, Math.min(2.5f, h * 0.10f));
+            canvas.drawRect(b.left, b.top, b.right, b.top + edge, paintA);
+            canvas.drawRect(b.left, b.bottom - edge, b.right, b.bottom, paintA);
             canvas.restore();
         }
 
@@ -308,7 +310,7 @@ public final class EvaDrawables {
         }
     }
 
-    /** >>> 方向箭头紧急隔离带（模拟 NERV 紧急警报/隔离封条）。 */
+    /** >>> 方向箭头紧急隔离带。 */
     public static final class ChevronTapeDrawable extends Drawable {
         private final float pitchPx;
         private final Paint fgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);

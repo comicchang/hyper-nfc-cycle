@@ -3,12 +3,12 @@ package com.ooxxcc.evaui;
 /**
  * 双皮肤主题色板 Token 与纯 Java 遥测计算工具：
  * <ul>
- *   <li>标准界面（默认，跟随系统深浅色）：{@link #standardLight()} 与 {@link #standardDark()}，简洁圆角现代原生风格；</li>
- *   <li>EVA 指挥室界面（参考 https://www.ff.bio/ui/evangelion）：
+ *   <li>标准界面（默认，跟随系统深浅色）：{@link #standardLight()} 与 {@link #standardDark()}，现代简洁圆角原生风格；</li>
+ *   <li>EVA 指挥室界面（严格对齐 ff.bio/ui/evangelion 官方源码 Token）：
  *     <ul>
- *       <li>{@link #THEME_ORIGINAL}: 经典 1995 NERV / MAGI 指挥室配色（深墨黑 + 警示橙 + 磷绿 + 紧急红 + 8dp 硬切角）</li>
- *       <li>{@link #THEME_MODERN}: 对应 ff.bio/ui/evangelion Modern 变量表（#09090b / #141418 / #d5b465 / #e0361c / #5a69c4）</li>
- *       <li>{@link #THEME_MONO}: 高对比度黑白终端监控风格（极简白灰 + 仅告警位保留红色）</li>
+ *       <li>{@link #THEME_ORIGINAL}: 经典 1995 NERV / MAGI Amber（#060405 暖墨黑 + #f08724 炽橙 + #5ee39b 薄荷绿 + #e31c18 警报红 + #f4e8dc 暖象牙白 + 0px 纯直角粗框）</li>
+ *       <li>{@link #THEME_MODERN}: 官方 Modern 变量表（#09090b / #18181b / #d5b465 / #e0361c / #5a69c4 + 0px 纯直角）</li>
+ *       <li>{@link #THEME_MONO}: 官方 Mono 极简灰阶监控终端（#0a0a0a / #171717 / #e9e9e9，零色相零光晕）</li>
  *     </ul>
  *   </li>
  * </ul>
@@ -33,32 +33,32 @@ public final class EvaPalette {
     public final String themeCode;
     public final String themeLabel;
 
-    public final int ink;          // 页面主背景
-    public final int card;         // 卡片/面板背景
-    public final int surface;      // 次级控件底色
-    public final int border;       // 常规 1px 线框
-    public final int borderBright; // 强提示/角标线框
-    public final int divider;      // 面板内分割线
+    public final int ink;          // 页面主背景 (--eu-bg / --fx-ink)
+    public final int card;         // 卡片/面板背景 (--eu-surface / --fx-card)
+    public final int surface;      // 次级控件底色 (--eu-surface-2 / --fx-card-2)
+    public final int border;       // 常规结构线框 (--eu-border)
+    public final int borderBright; // 强提示/强调边框
+    public final int divider;      // 面板内分割线 (--eu-border-soft)
     public final int gridLine;     // 示波器/坐标网格暗线
     public final int segmentOff;   // 7段数码管与分段仪表的未点亮残影色
-    public final int text;         // 主文字
-    public final int textOnAccent; // 实心高亮块上的对比文字
-    public final int muted;        // 辅助说明文字
-    public final int accent;       // 主强调色
-    public final int accentSoft;   // 主强调色柔和底色
-    public final int yellow;       // 数据/提醒色
+    public final int text;         // 主文字 (--eu-ink / --fx-white)
+    public final int textOnAccent; // 实心高亮块上的深色文字 (--eu-accent-ink)
+    public final int muted;        // 辅助说明文字 (--eu-muted / --fx-grey)
+    public final int accent;       // 主强调色 (--eu-accent)
+    public final int accentSoft;   // 主强调色暗底
+    public final int yellow;       // 提醒/数据色 (--sm-warn / --fx-yellow)
     public final int yellowSoft;
-    public final int red;          // 警报/危险色
+    public final int red;          // 警报/危险色 (--eu-alert / --fx-red)
     public final int redSoft;
-    public final int green;        // 正常/在线绿色
+    public final int green;        // 正常/在线薄荷绿 (--eu-mint)
     public final int greenSoft;
-    public final int blue;         // 次级信息蓝
+    public final int blue;         // 次级信息蓝 (--eu-blue / --fx-blue)
     public final int blueSoft;
     public final int cyan;         // 辅助示波曲线青色
     public final int cyanSoft;
-    public final int stripeA;      // 斜纹警示条亮色
-    public final int stripeB;      // 斜纹警示条暗色
-    public final int cutDp;        // 45° 硬切角或圆角基准尺寸（dp）
+    public final int stripeA;      // 62° 警示带亮色 (#eaa626)
+    public final int stripeB;      // 62° 警示带暗色 (#47190d)
+    public final int cutDp;        // 几何拐角基准（EVA 官方为 0px 纯直角；标准模式为 14dp 圆角）
 
     private EvaPalette(
             int themeMode,
@@ -210,6 +210,7 @@ public final class EvaPalette {
     public static EvaPalette forMode(int mode) {
         int m = normalizeMode(mode);
         if (m == THEME_MODERN) {
+            // 严格对齐 ff.bio/ui/evangelion Modern（Zinc + Geist + 0px radius + EVA 数据色）
             return new EvaPalette(
                     THEME_MODERN,
                     false,
@@ -217,99 +218,100 @@ public final class EvaPalette {
                     "MODERN",
                     "MODERN",
                     0xFF09090B,
-                    0xFF141418,
-                    0xFF1F1F26,
-                    0xFF2F2F38,
+                    0xFF18181B,
+                    0xFF27272A,
+                    0xFF2E2E33,
                     0xFFD5B465,
-                    0xFF25252D,
-                    0xFF1D1D24,
-                    0xFF24242E,
+                    0xFF222227,
+                    0xFF212126,
+                    0xFF27272A,
                     0xFFFAFAFA,
                     0xFF09090B,
                     0xFF9F9FA9,
                     0xFFD5B465,
-                    0xFF272112,
+                    0xFF372D17,
                     0xFFD5B465,
-                    0xFF272112,
+                    0xFF372D17,
                     0xFFE0361C,
-                    0xFF2F110D,
-                    0xFF3CD070,
+                    0xFF331007,
+                    0xFF5EE39B,
                     0xFF0E2918,
                     0xFF5A69C4,
                     0xFF151933,
                     0xFF38BDF8,
                     0xFF0D2330,
                     0xFFD5B465,
-                    0xFF09090B,
-                    6);
+                    0xFF18181B,
+                    0);
         }
         if (m == THEME_MONO) {
+            // 严格对齐 ff.bio/ui/evangelion Mono（纯灰阶，无色相无光晕，0px 纯直角）
             return new EvaPalette(
                     THEME_MONO,
                     false,
                     true,
                     "MONO",
                     "MONO",
-                    0xFF050505,
-                    0xFF101012,
-                    0xFF1B1B1F,
-                    0xFF36363D,
-                    0xFFF2F2F5,
-                    0xFF232329,
-                    0xFF19191E,
-                    0xFF232329,
-                    0xFFF5F5F7,
-                    0xFF050505,
-                    0xFF8E8E98,
-                    0xFFF2F2F5,
-                    0xFF222227,
-                    0xFFD4D4DC,
-                    0xFF1D1D22,
-                    0xFFE0361C,
-                    0xFF2D0E0A,
-                    0xFFE4E4EC,
-                    0xFF1B1B21,
-                    0xFFA1A1AA,
-                    0xFF19191E,
-                    0xFFC4C4CE,
-                    0xFF1A1A20,
-                    0xFFD4D4DC,
-                    0xFF050505,
-                    4);
+                    0xFF0A0A0A,
+                    0xFF171717,
+                    0xFF212121,
+                    0xFF444444,
+                    0xFFE9E9E9,
+                    0xFF262626,
+                    0xFF202020,
+                    0xFF232323,
+                    0xFFFFFFFF,
+                    0xFF0A0A0A,
+                    0xFF9C9C9C,
+                    0xFFE9E9E9,
+                    0xFF262626,
+                    0xFFD0D0D0,
+                    0xFF222222,
+                    0xFFFFFFFF,
+                    0xFF333333,
+                    0xFFE0E0E0,
+                    0xFF222222,
+                    0xFF7A7A7A,
+                    0xFF1D1D1D,
+                    0xFFB4B4B4,
+                    0xFF1D1D1D,
+                    0xFFD0D0D0,
+                    0xFF171717,
+                    0);
         }
-        // THEME_ORIGINAL：经典 NERV / MAGI 指挥台高对比度配色
+        // THEME_ORIGINAL：严格对齐 ff.bio/ui/evangelion Original（MAGI Amber，#060405 / #f08724 / #5ee39b / #e31c18 / #f4e8dc，0px 纯直角粗框）
         return new EvaPalette(
                 THEME_ORIGINAL,
                 false,
                 true,
                 "ORIGINAL",
                 "ORIGINAL",
-                0xFF070709,
-                0xFF0F1014,
-                0xFF171920,
-                0xFF3E2D14,
-                0xFFFF981A,
-                0xFF231D15,
-                0xFF1B160E,
-                0xFF241B10,
-                0xFFF8F4EC,
-                0xFF070709,
-                0xFF9E9689,
-                0xFFFF981A,
-                0xFF2B1B06,
-                0xFFE5B84B,
-                0xFF29200C,
-                0xFFE0361C,
-                0xFF310F0A,
-                0xFF39E576,
-                0xFF0A2A16,
-                0xFF5A69C4,
-                0xFF141933,
-                0xFF3CE0D0,
+                0xFF060405,
+                0xFF0B0607,
+                0xFF12090A,
+                0xFF8C4E16,
+                0xFFF08724,
+                0xFF3D220B,
+                0xFF281508,
+                0xFF3B130F,
+                0xFFF4E8DC,
+                0xFF060405,
+                0xFFA39589,
+                0xFFF08724,
+                0xFF2C1504,
+                0xFFF2B01E,
+                0xFF2E2000,
+                0xFFE31C18,
+                0xFF3D0E0A,
+                0xFF5EE39B,
+                0xFF0B2B1A,
+                0xFF4C96FF,
+                0xFF0E1D38,
+                0xFF32E8D8,
                 0xFF0A2724,
-                0xFFFF981A,
-                0xFF070709,
-                8);
+                0xFFEAA626,
+                0xFF47190D,
+                0);
     }
 
     /** 将给定前景色按 alpha（0..255）混合透明通道，便于生成一致的线框与底色。 */

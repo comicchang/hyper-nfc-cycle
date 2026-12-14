@@ -206,7 +206,7 @@ public final class EvaUi {
     }
 
     /**
-     * EVA 模式下为 45° 四角切角面板（可选四角准星角标与左侧状态色带）；
+     * EVA 模式下严格遵循官方 0px 纯直角粗实线框（Flat, saturated, thick, boxed，无八角切角、无赛博准星）；
      * 标准模式下自动映射为干净的现代圆角矩形。
      */
     public Drawable chamfer(int fillColor, int strokeColor, int cutDp, boolean brackets, int leftBarColor) {
@@ -215,15 +215,16 @@ public final class EvaUi {
             int stroke = strokeColor != 0 ? strokeColor : border;
             return makeStandardRounded(fillColor, stroke, radius, 1);
         }
+        float strokeW = (p.themeMode == EvaPalette.THEME_ORIGINAL) ? dpf(1.5f) : dpf(1f);
         return new EvaDrawables.ChamferDrawable(
                 fillColor,
                 strokeColor,
-                dpf(1f),
-                dpf(cutDp),
-                brackets ? EvaPalette.withAlpha(borderBright, 150) : 0,
-                dpf(7f),
+                strokeW,
+                0f,
+                0,
+                0f,
                 leftBarColor,
-                leftBarColor != 0 ? dpf(3f) : 0f);
+                leftBarColor != 0 ? dpf(3.5f) : 0f);
     }
 
     public Drawable chamfer(int fillColor, int strokeColor, int cutDp) {
@@ -248,9 +249,9 @@ public final class EvaUi {
                     ViewGroup.LayoutParams.MATCH_PARENT, 0));
             return v;
         }
-        v.setBackground(new EvaDrawables.HazardStripeDrawable(colorA, colorB, dpf(7f)));
+        v.setBackground(new EvaDrawables.HazardStripeDrawable(colorA, colorB, dpf(10f)));
         v.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(heightDp)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(Math.max(heightDp, 8))));
         return v;
     }
 
@@ -269,6 +270,23 @@ public final class EvaUi {
             tv.setTypeface(evaMode
                     ? Typeface.create("sans-serif-condensed", Typeface.BOLD)
                     : Typeface.create("sans-serif-medium", Typeface.BOLD));
+            if (evaMode && p.themeMode == EvaPalette.THEME_ORIGINAL && sp >= 18f) {
+                // 原版 EVA 字幕卡片风格：横向凝缩粗体张力
+                tv.setTextScaleX(0.84f);
+            }
+        }
+        return tv;
+    }
+
+    /** 原版 EVA 极度横向压扁粗明朝/宋体大字（Matisse EB 风格，scaleX=0.78）。 */
+    public TextView mincho(String s, float sp, int color) {
+        TextView tv = new TextView(ctx);
+        tv.setText(s);
+        tv.setTextSize(sp);
+        tv.setTextColor(color);
+        tv.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        if (evaMode) {
+            tv.setTextScaleX(0.78f);
         }
         return tv;
     }
@@ -315,27 +333,24 @@ public final class EvaUi {
         String code = (mSectionSeq < 10 ? "0" : "") + mSectionSeq;
         row.setPadding(dp(2), dp(16), dp(2), dp(7));
 
-        View tick = new View(ctx);
-        tick.setBackgroundColor(accent);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(dp(4), dp(12));
-        tlp.rightMargin = dp(7);
-        row.addView(tick, tlp);
-
-        TextView idxTv = mono(code + " //", 10.5f, accent, true);
+        // 原版实心反白编号块（如 [01]）
+        TextView idxTv = mono(code, 10f, textOnAccent, true);
+        idxTv.setGravity(Gravity.CENTER);
+        idxTv.setPadding(dp(5), dp(1), dp(5), dp(1));
+        idxTv.setBackgroundColor(accent);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ilp.rightMargin = dp(6);
+        ilp.rightMargin = dp(7);
         row.addView(idxTv, ilp);
 
-        TextView titleTv = text(title, 12.5f, text, true);
-        if (Build.VERSION.SDK_INT >= 21) {
-            titleTv.setLetterSpacing(0.04f);
-        }
+        TextView titleTv = (p.themeMode == EvaPalette.THEME_ORIGINAL)
+                ? mincho(title, 14f, text)
+                : text(title, 13f, text, true);
         row.addView(titleTv);
 
         View line = new View(ctx);
         line.setBackgroundColor(border);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, Math.max(1, dp(1)), 1f);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, Math.max(2, dp(1)), 1f);
         llp.leftMargin = dp(8);
         if (rightTag != null && !rightTag.isEmpty()) {
             llp.rightMargin = dp(8);
@@ -688,6 +703,7 @@ public final class EvaUi {
             return;
         }
 
+        // 对齐官方 .eu-switch：0px 纯直角方框（关闭=橙框黑底橙块；开启=薄荷绿 #5ee39b 框 + 暗绿底 + 绿块）
         sw.setSwitchMinWidth(dp(46));
 
         int trackW = dp(46);
@@ -695,11 +711,13 @@ public final class EvaUi {
         int thumbW = dp(18);
         int thumbH = dp(18);
         int inset = dp(3);
+        int onTone = (p.themeMode == EvaPalette.THEME_ORIGINAL) ? green : accent;
+        int onBg = (p.themeMode == EvaPalette.THEME_ORIGINAL) ? EvaPalette.withAlpha(green, 56) : accentSoft;
 
         Drawable trackOn = new EvaDrawables.SizedChamferDrawable(
-                accentSoft, accent, dpf(1.2f), dpf(4f), trackW, trackH);
+                onBg, onTone, dpf(1.5f), 0f, trackW, trackH);
         Drawable trackOff = new EvaDrawables.SizedChamferDrawable(
-                bg, border, dpf(1.2f), dpf(4f), trackW, trackH);
+                bg, accent, dpf(1.5f), 0f, trackW, trackH);
 
         StateListDrawable track = new StateListDrawable();
         track.addState(new int[]{android.R.attr.state_checked}, trackOn);
@@ -707,12 +725,12 @@ public final class EvaUi {
         sw.setTrackDrawable(track);
 
         Drawable thumbOnRaw = new EvaDrawables.SizedChamferDrawable(
-                accent, accent, 0f, dpf(2.5f), thumbW, thumbH);
+                onTone, onTone, 0f, 0f, thumbW, thumbH);
         LayerDrawable thumbOn = new LayerDrawable(new Drawable[]{thumbOnRaw});
         thumbOn.setLayerInset(0, inset, inset, inset, inset);
 
         Drawable thumbOffRaw = new EvaDrawables.SizedChamferDrawable(
-                muted, muted, 0f, dpf(2.5f), thumbW, thumbH);
+                accent, accent, 0f, 0f, thumbW, thumbH);
         LayerDrawable thumbOff = new LayerDrawable(new Drawable[]{thumbOffRaw});
         thumbOff.setLayerInset(0, inset, inset, inset, inset);
 
