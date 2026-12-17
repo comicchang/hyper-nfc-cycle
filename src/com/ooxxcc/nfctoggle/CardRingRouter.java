@@ -19,8 +19,30 @@ import java.util.Set;
 public final class CardRingRouter {
 
     public static final String SEP = ",";
+    public static final int DEFAULT_SCAN_INTERVAL_MS = 500;
+    public static final int MIN_SCAN_INTERVAL_MS = 200;
+    public static final int MAX_SCAN_INTERVAL_MS = 3000;
+    public static final int DEFAULT_STOP_GRACE_MS = 700;
+    public static final int MIN_STOP_GRACE_MS = 200;
+    public static final int MAX_STOP_GRACE_MS = 3000;
+    public static final int MAX_BURST_STEPS = 24;
 
     private CardRingRouter() {
+    }
+
+    /** 限制场内轮刷间隔在安全范围内（默认 500ms，最小 200ms，最大 3000ms）。 */
+    public static int clampScanIntervalMs(int ms) {
+        return Math.max(MIN_SCAN_INTERVAL_MS, Math.min(MAX_SCAN_INTERVAL_MS, ms));
+    }
+
+    /** 限制离场停刷宽限在安全范围内（默认 700ms，过滤脉冲读卡器的短瞬掉场）。 */
+    public static int clampStopGraceMs(int ms) {
+        return Math.max(MIN_STOP_GRACE_MS, Math.min(MAX_STOP_GRACE_MS, ms));
+    }
+
+    /** 判断本轮场内连续轮刷是否已达步数上限，防止误放读卡器旁无限耗电。 */
+    public static boolean isBurstLimitReached(int completedSteps) {
+        return completedSteps >= MAX_BURST_STEPS;
     }
 
     /** 校验卡片类型是否属于允许轮询的门禁卡（默认信任 getMifareCards 返回，但显式排除非门禁类型）。 */

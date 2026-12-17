@@ -42,8 +42,8 @@ public class ConfigActivity extends Activity {
     private Switch mEnableSwitch;
     private Switch mVibrateSwitch;
     private LinearLayout mCardListBox;
-    private EditText mSettleInput;
-    private EditText mCooldownInput;
+    private EditText mIntervalInput;
+    private EditText mGraceInput;
     private TextView mLogView;
 
     private final Map<String, String> mAllDoorCards = new LinkedHashMap<>();
@@ -165,7 +165,7 @@ public class ConfigActivity extends Activity {
             TextView titleTv = makeText("NFC.CYCLE", 23, ui.text, true);
             if (Build.VERSION.SDK_INT >= 21) titleTv.setLetterSpacing(0.08f);
             titleBox.addView(titleTv);
-            TextView sub = ui.mono("NERV ACCESS RING // 仅限门禁卡 · 支持多卡按序自动循环", 10f, ui.muted, false);
+            TextView sub = ui.mono("NERV ACCESS RING // 仅限门禁卡 · 贴靠 500ms 多卡轮流刷", 10f, ui.muted, false);
             sub.setPadding(0, dp(2), 0, 0);
             titleBox.addView(sub);
             header.addView(titleBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -193,7 +193,7 @@ public class ConfigActivity extends Activity {
             topBar.addView(mConnBadge);
             page.addView(topBar, lpMatchWrap(dp(4), dp(4)));
 
-            page.addView(makeText("仅限门禁卡，支持多张卡刷卡离场后按序自动切换", 12.5f, ui.muted, false),
+            page.addView(makeText("仅限门禁卡，贴靠读卡器时每 500ms 轮流用多张卡刷，移开即停", 12.5f, ui.muted, false),
                     lpMatchWrap(0, dp(12)));
         }
 
@@ -207,7 +207,7 @@ public class ConfigActivity extends Activity {
         mStatusSubView = makeText("请确认已在 Vector 勾选「NFC 服务」和「小米智能卡」作用域", 11.5f, ui.muted, false);
         statusCard.addView(mStatusSubView, lpMatchWrap(0, dp(8)));
         TextView guide = makeText(
-                "3 步上手：1. Vector 勾选 NFC 服务 + 小米智能卡并重启  2. 点选 2 张以上门禁卡并用 ↑/↓ 排顺序  3. 保存后刷卡离场自动切下一张。",
+                "3 步上手：1. Vector 勾选 NFC 服务 + 小米智能卡并重启  2. 点选 2 张以上门禁卡并用 ↑/↓ 排顺序  3. 贴着读卡器不松手，每 500ms 自动轮流换卡刷，开门移开即停。",
                 11, ui.muted, false);
         guide.setPadding(dp(10), dp(8), dp(10), dp(8));
         guide.setBackground(ui.chamfer(ui.surface, ui.border, 4));
@@ -220,15 +220,15 @@ public class ConfigActivity extends Activity {
         mEnableSwitch = new Switch(this);
         mEnableSwitch.setChecked(true);
         swCard.addView(ui.switchRow("CYC", ui.accent,
-                "启用刷卡后自动轮询",
-                "仅当当前激活卡在下方门禁队列中时才切向下一张", mEnableSwitch));
+                "启用多卡 500ms 轮流刷卡",
+                "贴靠读卡器期间按间隔轮流激活已选门禁卡，仅限下方门禁队列", mEnableSwitch));
         swCard.addView(ui.divider());
 
         mVibrateSwitch = new Switch(this);
         mVibrateSwitch.setChecked(true);
         swCard.addView(ui.switchRow("VIB", ui.green,
-                "切换完成轻震提示",
-                "息屏刷完也能靠手感确认已经切好", mVibrateSwitch));
+                "每次轮刷轻震提示",
+                "每轮换到下一张卡时轻震一下，方便息屏感知进度", mVibrateSwitch));
         page.addView(swCard, lpMatchWrap(0, dp(4)));
 
         // 分组：门禁轮询队列
@@ -245,8 +245,8 @@ public class ConfigActivity extends Activity {
 
         LinearLayout timeRow = new LinearLayout(this);
         timeRow.setOrientation(LinearLayout.HORIZONTAL);
-        mSettleInput = addNumField(timeRow, "离场延迟 (ms，默认 80)", String.valueOf(MainHook.DEFAULT_SETTLE_MS), true);
-        mCooldownInput = addNumField(timeRow, "防抖冷却 (ms，默认 900)", String.valueOf(MainHook.DEFAULT_COOLDOWN_MS), false);
+        mIntervalInput = addNumField(timeRow, "轮刷间隔 (ms，默认 500)", String.valueOf(MainHook.DEFAULT_SCAN_INTERVAL_MS), true);
+        mGraceInput = addNumField(timeRow, "离场停刷宽限 (ms，默认 700)", String.valueOf(MainHook.DEFAULT_STOP_GRACE_MS), false);
         cfgCard.addView(timeRow, lpMatchWrap(0, dp(14)));
 
         TextView saveBtn = ui.primaryButton(ui.pick("COMMIT // 保存并立即生效", "保存并立即生效"));
@@ -337,8 +337,8 @@ public class ConfigActivity extends Activity {
         String activeAid = intent.getStringExtra("active_aid");
         String defaultAid = intent.getStringExtra("default_aid");
         boolean enabled = intent.getBooleanExtra(MainHook.KEY_ENABLED, true);
-        int settleMs = intent.getIntExtra(MainHook.KEY_SETTLE_MS, MainHook.DEFAULT_SETTLE_MS);
-        int cooldownMs = intent.getIntExtra(MainHook.KEY_COOLDOWN_MS, MainHook.DEFAULT_COOLDOWN_MS);
+        int intervalMs = intent.getIntExtra(MainHook.KEY_SCAN_INTERVAL_MS, MainHook.DEFAULT_SCAN_INTERVAL_MS);
+        int graceMs = intent.getIntExtra(MainHook.KEY_STOP_GRACE_MS, MainHook.DEFAULT_STOP_GRACE_MS);
         boolean vibrate = intent.getBooleanExtra(MainHook.KEY_VIBRATE, true);
         String recentLogs = intent.getStringExtra("recent_logs");
 
@@ -375,8 +375,8 @@ public class ConfigActivity extends Activity {
             }
             mEnableSwitch.setChecked(enabled);
             mVibrateSwitch.setChecked(vibrate);
-            mSettleInput.setText(String.valueOf(settleMs));
-            mCooldownInput.setText(String.valueOf(cooldownMs));
+            mIntervalInput.setText(String.valueOf(intervalMs));
+            mGraceInput.setText(String.valueOf(graceMs));
             mFormHydrated = true;
         }
         if (recentLogs != null) {
@@ -391,8 +391,8 @@ public class ConfigActivity extends Activity {
         mConnBadge.setTextColor(enabled ? ui.green : ui.muted);
         mConnBadge.setBackground(ui.rounded(enabled ? ui.greenSoft : ui.surface, enabled ? ui.green : ui.border, 999));
         mActiveCardView.setText(TextUtils.isEmpty(curName) ? "当前非门禁卡（不触发轮询）" : curName);
-        mStatusSubView.setText("已读取 " + mAllDoorCards.size() + " 张门禁卡 · 已加入轮询 "
-                + mSelectedRing.size() + " 张 · " + (enabled ? "刷卡离场后按序循环" : "自动轮询已暂停"));
+        mStatusSubView.setText("已读取 " + mAllDoorCards.size() + " 张门禁卡 · 已加入轮刷 "
+                + mSelectedRing.size() + " 张 · " + (enabled ? ("贴靠每 " + intervalMs + "ms 轮流刷") : "自动轮刷已暂停"));
     }
 
     private void renderDoorCardList() {
@@ -506,14 +506,16 @@ public class ConfigActivity extends Activity {
             Toast.makeText(this, "请至少选择 2 张门禁卡加入轮询队列", Toast.LENGTH_LONG).show();
             return;
         }
-        int settleMs = parseInt(mSettleInput.getText().toString(), MainHook.DEFAULT_SETTLE_MS);
-        int cooldownMs = parseInt(mCooldownInput.getText().toString(), MainHook.DEFAULT_COOLDOWN_MS);
+        int intervalMs = CardRingRouter.clampScanIntervalMs(
+                parseInt(mIntervalInput.getText().toString(), MainHook.DEFAULT_SCAN_INTERVAL_MS));
+        int graceMs = CardRingRouter.clampStopGraceMs(
+                parseInt(mGraceInput.getText().toString(), MainHook.DEFAULT_STOP_GRACE_MS));
 
         Bundle extras = new Bundle();
         extras.putBoolean(MainHook.KEY_ENABLED, mEnableSwitch.isChecked());
         extras.putStringArrayList(MainHook.KEY_RING_AIDS, new ArrayList<>(mSelectedRing));
-        extras.putInt(MainHook.KEY_SETTLE_MS, settleMs);
-        extras.putInt(MainHook.KEY_COOLDOWN_MS, cooldownMs);
+        extras.putInt(MainHook.KEY_SCAN_INTERVAL_MS, intervalMs);
+        extras.putInt(MainHook.KEY_STOP_GRACE_MS, graceMs);
         extras.putBoolean(MainHook.KEY_VIBRATE, mVibrateSwitch.isChecked());
         final String nonce = sendTsmControl(MainHook.ACTION_UPDATE_CONFIG, extras);
         mPendingSaveNonce = nonce;

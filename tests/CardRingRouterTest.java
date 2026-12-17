@@ -17,7 +17,8 @@ public class CardRingRouterTest {
         testMultiCardCycle();
         testNonRingCardSkippedOnAutoAndJumpsOnManual();
         testLegacyMigrationAndInvalidCardPruning();
-        System.out.println("ALL 5 TESTS PASSED");
+        testBurstTimingAndLimitGuards();
+        System.out.println("ALL 6 TESTS PASSED");
     }
 
     private static void testDoorCardFilter() {
@@ -61,6 +62,19 @@ public class CardRingRouterTest {
         assertEq(Arrays.asList("C1", "C2", "C3"), dedup, "dedup preserves order");
         Set<String> valid = new HashSet<>(Arrays.asList("C1", "C3"));
         assertEq(Arrays.asList("C1", "C3"), CardRingRouter.retainValidDoorCards(dedup, valid), "prune removed door cards");
+    }
+
+    private static void testBurstTimingAndLimitGuards() {
+        assertEq(500, CardRingRouter.DEFAULT_SCAN_INTERVAL_MS, "default burst interval is 500ms");
+        assertEq(200, CardRingRouter.clampScanIntervalMs(50), "interval lower clamp");
+        assertEq(500, CardRingRouter.clampScanIntervalMs(500), "interval 500ms kept");
+        assertEq(3000, CardRingRouter.clampScanIntervalMs(9999), "interval upper clamp");
+        assertEq(200, CardRingRouter.clampStopGraceMs(10), "grace lower clamp");
+        assertEq(700, CardRingRouter.clampStopGraceMs(700), "grace 700ms kept");
+        assertEq(3000, CardRingRouter.clampStopGraceMs(8000), "grace upper clamp");
+        assertFalse(CardRingRouter.isBurstLimitReached(0), "step 0 below limit");
+        assertFalse(CardRingRouter.isBurstLimitReached(CardRingRouter.MAX_BURST_STEPS - 1), "last step below limit");
+        assertTrue(CardRingRouter.isBurstLimitReached(CardRingRouter.MAX_BURST_STEPS), "limit reached");
     }
 
     private static void assertEq(Object expected, Object actual, String msg) {
