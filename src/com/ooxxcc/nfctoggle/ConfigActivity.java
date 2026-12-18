@@ -109,7 +109,6 @@ public class ConfigActivity extends Activity {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
         outer.setBackgroundColor(ui.bg);
-        outer.setFitsSystemWindows(true);
         outer.addView(ui.hazardBar(5));
 
         LinearLayout page = new LinearLayout(this);
@@ -309,6 +308,7 @@ public class ConfigActivity extends Activity {
         scroll.setBackgroundColor(ui.bg);
         scroll.addView(page);
         outer.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        ui.applyEdgeToEdge(outer, scroll, false);
         setContentView(outer);
     }
 

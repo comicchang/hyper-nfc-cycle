@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -13,10 +14,13 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -159,29 +163,148 @@ public final class EvaUi {
         mSectionSeq = 0;
     }
 
+    /**
+     * 全面屏无顶栏 Edge-to-Edge 窗口配置：
+     * 隐藏系统 ActionBar，透明化状态栏与底部导航条，关闭系统强制对比度蒙层，
+     * 延展至挖孔/折叠屏全屏区域并自动同步深浅色系统栏图标。
+     */
+    @SuppressWarnings("deprecation")
     public void applyWindow(Activity act) {
-        act.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        try {
+            act.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        } catch (Throwable ignored) { }
+        try {
+            if (act.getActionBar() != null) {
+                act.getActionBar().hide();
+            }
+        } catch (Throwable ignored) { }
         Window w = act.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(bg));
         w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-        w.setStatusBarColor(bg);
-        w.setNavigationBarColor(bg);
-        View decor = w.getDecorView();
-        int flags = decor.getSystemUiVisibility();
-        if (dark) {
-            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if (Build.VERSION.SDK_INT >= 26) {
-                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
-        } else {
-            if (Build.VERSION.SDK_INT >= 23) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            }
-            if (Build.VERSION.SDK_INT >= 26) {
-                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            }
+        w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS
+                | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+        w.setStatusBarColor(Color.TRANSPARENT);
+        w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            w.setStatusBarContrastEnforced(false);
+            w.setNavigationBarContrastEnforced(false);
         }
-        decor.setSystemUiVisibility(flags);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
+        View decor = w.getDecorView();
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false);
+            applySystemBarAppearance(w);
+            decor.post(() -> applySystemBarAppearance(w));
+        } else {
+            int flags = decor.getSystemUiVisibility()
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            if (dark) {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= 26) {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            } else {
+                if (Build.VERSION.SDK_INT >= 23) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                }
+                if (Build.VERSION.SDK_INT >= 26) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+            }
+            decor.setSystemUiVisibility(flags);
+        }
+    }
+
+    private void applySystemBarAppearance(Window w) {
+        if (Build.VERSION.SDK_INT < 30 || w == null) return;
+        WindowInsetsController ctrl = w.getInsetsController();
+        if (ctrl == null) return;
+        int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        ctrl.setSystemBarsAppearance(dark ? 0 : mask, mask);
+    }
+
+    /**
+     * 为全面屏页面绑定系统栏与挖孔安全区 Insets：
+     * - 无固定顶栏的标准页面：顶部与底部 Insets 加在 {@code scroll} 上并设 {@code clipToPadding=false}，
+     *   静止时完美避开状态栏与小白条，滑动时内容无缝穿透；
+     * - 带固定顶部区或 EVA 警示条的页面：顶部 Insets 加在 {@code root} 上，底部 Insets 加在 {@code scroll} 上。
+     */
+    @SuppressWarnings("deprecation")
+    public void applyEdgeToEdge(View root, View scroll, boolean fixedTop) {
+        if (root == null) return;
+        root.setFitsSystemWindows(false);
+        final int rL = root.getPaddingLeft();
+        final int rT = root.getPaddingTop();
+        final int rR = root.getPaddingRight();
+        final int rB = root.getPaddingBottom();
+        final int sL = scroll != null ? scroll.getPaddingLeft() : 0;
+        final int sT = scroll != null ? scroll.getPaddingTop() : 0;
+        final int sR = scroll != null ? scroll.getPaddingRight() : 0;
+        final int sB = scroll != null ? scroll.getPaddingBottom() : 0;
+        if (scroll instanceof ViewGroup) {
+            ((ViewGroup) scroll).setClipToPadding(false);
+        }
+        final boolean topOnRoot = fixedTop || evaMode || scroll == null;
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top;
+            int bottom;
+            int left;
+            int right;
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                top = bars.top;
+                bottom = Math.max(bars.bottom, ime.bottom);
+                left = bars.left;
+                right = bars.right;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+                left = insets.getSystemWindowInsetLeft();
+                right = insets.getSystemWindowInsetRight();
+                if (Build.VERSION.SDK_INT >= 28) {
+                    DisplayCutout cutout = insets.getDisplayCutout();
+                    if (cutout != null) {
+                        top = Math.max(top, cutout.getSafeInsetTop());
+                        bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+                        left = Math.max(left, cutout.getSafeInsetLeft());
+                        right = Math.max(right, cutout.getSafeInsetRight());
+                    }
+                }
+            }
+            if (scroll == null) {
+                v.setPadding(rL + left, rT + top, rR + right, rB + bottom);
+            } else if (topOnRoot) {
+                v.setPadding(rL + left, rT + top, rR + right, rB);
+                scroll.setPadding(sL, sT, sR, sB + bottom);
+            } else {
+                v.setPadding(rL + left, rT, rR + right, rB);
+                scroll.setPadding(sL, sT + top, sR, sB + bottom);
+            }
+            return insets;
+        });
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                v.requestApplyInsets();
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) { }
+        });
+        if (root.isAttachedToWindow()) {
+            root.requestApplyInsets();
+        }
     }
 
     public int dp(int v) {
