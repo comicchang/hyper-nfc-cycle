@@ -65,9 +65,9 @@ public class CardRingRouterTest {
     }
 
     private static void testBurstTimingAndLimitGuards() {
-        assertEq(500, CardRingRouter.DEFAULT_SCAN_INTERVAL_MS, "default burst interval is 500ms");
+        assertEq(700, CardRingRouter.DEFAULT_SCAN_INTERVAL_MS, "default burst interval is 700ms");
         assertEq(200, CardRingRouter.clampScanIntervalMs(50), "interval lower clamp");
-        assertEq(500, CardRingRouter.clampScanIntervalMs(500), "interval 500ms kept");
+        assertEq(700, CardRingRouter.clampScanIntervalMs(700), "interval 700ms kept");
         assertEq(3000, CardRingRouter.clampScanIntervalMs(9999), "interval upper clamp");
         assertEq(200, CardRingRouter.clampStopGraceMs(10), "grace lower clamp");
         assertEq(700, CardRingRouter.clampStopGraceMs(700), "grace 700ms kept");

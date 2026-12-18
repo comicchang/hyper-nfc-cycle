@@ -19,7 +19,7 @@ import java.util.Set;
 public final class CardRingRouter {
 
     public static final String SEP = ",";
-    public static final int DEFAULT_SCAN_INTERVAL_MS = 500;
+    public static final int DEFAULT_SCAN_INTERVAL_MS = 700;
     public static final int MIN_SCAN_INTERVAL_MS = 200;
     public static final int MAX_SCAN_INTERVAL_MS = 3000;
     public static final int DEFAULT_STOP_GRACE_MS = 700;
@@ -30,7 +30,7 @@ public final class CardRingRouter {
     private CardRingRouter() {
     }
 
-    /** 限制场内轮刷间隔在安全范围内（默认 500ms，最小 200ms，最大 3000ms）。 */
+    /** 限制场内轮刷间隔在安全范围内（默认 700ms，最小 200ms，最大 3000ms）。 */
     public static int clampScanIntervalMs(int ms) {
         return Math.max(MIN_SCAN_INTERVAL_MS, Math.min(MAX_SCAN_INTERVAL_MS, ms));
     }

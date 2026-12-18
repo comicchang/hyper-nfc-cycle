@@ -165,7 +165,7 @@ public class ConfigActivity extends Activity {
             TextView titleTv = makeText("NFC.CYCLE", 23, ui.text, true);
             if (Build.VERSION.SDK_INT >= 21) titleTv.setLetterSpacing(0.08f);
             titleBox.addView(titleTv);
-            TextView sub = ui.mono("NERV ACCESS RING // 仅限门禁卡 · 贴靠 500ms 多卡轮流刷", 10f, ui.muted, false);
+            TextView sub = ui.mono("NERV ACCESS RING // 仅限门禁卡 · 贴靠 700ms 多卡轮流刷", 10f, ui.muted, false);
             sub.setPadding(0, dp(2), 0, 0);
             titleBox.addView(sub);
             header.addView(titleBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -193,7 +193,7 @@ public class ConfigActivity extends Activity {
             topBar.addView(mConnBadge);
             page.addView(topBar, lpMatchWrap(dp(4), dp(4)));
 
-            page.addView(makeText("仅限门禁卡，贴靠读卡器时每 500ms 轮流用多张卡刷，移开即停", 12.5f, ui.muted, false),
+            page.addView(makeText("仅限门禁卡，贴靠读卡器时每 700ms 轮流用多张卡刷，移开即停", 12.5f, ui.muted, false),
                     lpMatchWrap(0, dp(12)));
         }
 
@@ -207,7 +207,7 @@ public class ConfigActivity extends Activity {
         mStatusSubView = makeText("请确认已在 Vector 勾选「NFC 服务」和「小米智能卡」作用域", 11.5f, ui.muted, false);
         statusCard.addView(mStatusSubView, lpMatchWrap(0, dp(8)));
         TextView guide = makeText(
-                "3 步上手：1. Vector 勾选 NFC 服务 + 小米智能卡并重启  2. 点选 2 张以上门禁卡并用 ↑/↓ 排顺序  3. 贴着读卡器不松手，每 500ms 自动轮流换卡刷，开门移开即停。",
+                "3 步上手：1. Vector 勾选 NFC 服务 + 小米智能卡并重启  2. 点选 2 张以上门禁卡并用 ↑/↓ 排顺序  3. 贴着读卡器不松手，每 700ms 自动轮流换卡刷，开门移开即停。",
                 11, ui.muted, false);
         guide.setPadding(dp(10), dp(8), dp(10), dp(8));
         guide.setBackground(ui.chamfer(ui.surface, ui.border, 4));
@@ -220,7 +220,7 @@ public class ConfigActivity extends Activity {
         mEnableSwitch = new Switch(this);
         mEnableSwitch.setChecked(true);
         swCard.addView(ui.switchRow("CYC", ui.accent,
-                "启用多卡 500ms 轮流刷卡",
+                "启用多卡 700ms 轮流刷卡",
                 "贴靠读卡器期间按间隔轮流激活已选门禁卡，仅限下方门禁队列", mEnableSwitch));
         swCard.addView(ui.divider());
 
@@ -245,7 +245,7 @@ public class ConfigActivity extends Activity {
 
         LinearLayout timeRow = new LinearLayout(this);
         timeRow.setOrientation(LinearLayout.HORIZONTAL);
-        mIntervalInput = addNumField(timeRow, "轮刷间隔 (ms，默认 500)", String.valueOf(MainHook.DEFAULT_SCAN_INTERVAL_MS), true);
+        mIntervalInput = addNumField(timeRow, "轮刷间隔 (ms，默认 700)", String.valueOf(MainHook.DEFAULT_SCAN_INTERVAL_MS), true);
         mGraceInput = addNumField(timeRow, "离场停刷宽限 (ms，默认 700)", String.valueOf(MainHook.DEFAULT_STOP_GRACE_MS), false);
         cfgCard.addView(timeRow, lpMatchWrap(0, dp(14)));
 
