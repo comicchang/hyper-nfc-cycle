@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.1.0 (2026-12-24)
+
+- Replaced in-field timed burst cycling with **hold-in-field + explicit lift-to-advance** (`CardRingRouter.ContactSwitchStateMachine`, 13 JVM tests): touching a reader always holds the current card without interruption, merging pulsed-reader RF gaps and micro-jitters within the removal confirmation window (`650 ms` + native `150 ms` ≈ `800 ms`).
+- Removed reflection/SE/disk work from `RF_ON` so badge authentication runs with zero interference; advances to the next door card only after confirmed removal.
+- Added process-scoped `rf_sender_id` + monotonic `rf_seq` ordering (preventing out-of-order replay and NFC restart lockups), `RF_OFF` cold-start idempotent retry, and dynamic WakeLock sizing for `remove_confirm_ms`.
+- Updated `ConfigActivity` controls to configure `离场确认 (ms)` and `切卡冷却 (ms)`.
+
 ## v2.0.0 (2026-12-11)
 
 - Upgraded from fixed 2-card A/B toggle to **door-access-only N-card cyclic rotation** (`CardRingRouter` + 5 JVM unit tests) supporting 2, 3, 4+ ordered MIFARE access cards.

@@ -25,7 +25,9 @@ Swiping through 2, 3, or more MIFARE door/access cards (building gate, elevator,
 **hyper-nfc-cycle** (package `com.ooxxcc.nfctoggle`) automates cyclic rotation across any `N >= 2` door cards:
 - **Strictly door/access cards only**: filters out transit cards, bank cards, car keys, and eID at both discovery and switching time.
 - **Ordered N-card ring**: tap to add/remove door cards and reorder (`↑`/`↓`) to match your physical path (`#1 → #2 → #3 → #1`). Unselected cards are never touched.
-- **Screen-off reliable**: holds a brief `PARTIAL_WAKE_LOCK` and unfreezes `com.miui.tsmclient` before delivering `ACTION_RF_OFF`.
+- **Hold current card while in field**: keeps the active card locked for the entire contact session (no mid-read switching), merging pulsed-reader RF gaps within the removal confirmation window (`650 ms` + native `150 ms` ≈ `800 ms`).
+- **Explicit lift-to-advance**: rotates to the next ordered door card only after the phone is explicitly lifted away from the reader, so placing it back immediately presents the next card.
+- **Screen-off reliable**: holds a `PARTIAL_WAKE_LOCK` covering the removal confirmation window and unfreezes `com.miui.tsmclient` with monotonic per-process sequence deduplication.
 
 ## Architecture
 
