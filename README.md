@@ -1,3 +1,6 @@
+> [!NOTE]
+> 本项目已合并至统一 HyperOS 轻量增强模块 **[HyperTweaks](https://github.com/comicchang/hyper-tweaks)**（单 APK 集成 CarWith 投屏解锁、全局搜索增强与 NFC 门禁轮询，按需勾选作用域即可独立生效）。后续新功能与维护均在 `hyper-tweaks` 进行，请勿与本旧模块同时启用以免重复 Hook。
+
 <div align="center">
 
 <img src="docs/assets/icon.svg" width="84" height="84" alt="HyperNfcCycle Icon" />

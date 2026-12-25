@@ -1,3 +1,6 @@
+> [!NOTE]
+> This module has been consolidated into **[HyperTweaks](https://github.com/comicchang/hyper-tweaks)** (a single modular HyperOS Xposed APK combining CarWith unlock, Search Plus, and NFC Cycle). Ongoing maintenance continues in `hyper-tweaks`. Do not run both modules simultaneously.
+
 <div align="center">
 
 <img src="docs/assets/icon.svg" width="84" height="84" alt="HyperNfcCycle Icon" />
